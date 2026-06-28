@@ -1,0 +1,81 @@
+# ============================================================
+# Central config
+# ============================================================
+
+# ----- Paths ------------------------------------------------
+paths:
+  data_dir:        ./data
+  checkpoint_dir:  ./models/checkpoints
+  results_dir:     ./results
+
+# ----- Reproducibility -------------------------------------
+seed: 42
+
+# ----- Models -----------------------------------------------
+models:
+  resnet18:
+    hub_repo:  "huyvnphan/PyTorch_CIFAR10"
+    hub_name:  "resnet18"
+    num_classes: 10
+  vgg16:
+    hub_repo:  "huyvnphan/PyTorch_CIFAR10"
+    hub_name:  "vgg16_bn"
+    num_classes: 10
+  mobilenet_v2:
+    hub_repo:  "huyvnphan/PyTorch_CIFAR10"
+    hub_name:  "mobilenet_v2"
+    num_classes: 10
+
+# ----- Datasets ---------------------------------------------
+datasets:
+  cifar10:
+    name:        "CIFAR-10"
+    num_classes: 10
+    image_size:  32
+    # Pixel-space stats (used by ART preprocessing — data loader returns raw [0,1])
+    mean: [0.4914, 0.4822, 0.4465]
+    std:  [0.2023, 0.1994, 0.2010]
+
+  eurosat:
+    name:        "EuroSAT"
+    num_classes: 10
+    image_size:  64
+    mean: [0.3444, 0.3803, 0.4078]
+    std:  [0.2028, 0.1370, 0.1152]
+
+# ----- Attack parameters ------------------------------------
+attacks:
+  fgsm:
+    # ε values in [0,1] pixel space — 2/255, 4/255, 8/255, 16/255
+    eps_values: [0.00784, 0.01569, 0.03137, 0.06275]
+    targeted:   false
+    batch_size: 128
+
+  pgd:
+    eps_values:  [0.00784, 0.01569, 0.03137, 0.06275]
+    eps_step:    0.00392   # 1/255
+    max_iter:    40
+    targeted:    false
+    batch_size:  64
+
+  cw:
+    confidence:  0.0
+    max_iter:    100
+    learning_rate: 0.01
+    batch_size:  32
+
+  square:
+    eps_values:  [0.00784, 0.01569, 0.03137, 0.06275]
+    max_iter:    5000
+    batch_size:  64
+
+# ----- Phase 0 pilot ----------------------------------------
+phase0:
+  model:       resnet18
+  dataset:     cifar10
+  attack:      fgsm
+  batch_size:  128
+  # Number of test images to use; set to null for the full 10 000-image test set.
+  # 1000 is fast enough for a laptop pilot run (~5–10 min on RTX 3060).
+  num_samples: 1000
+  device:      auto   # "auto" → cuda if available, else cpu

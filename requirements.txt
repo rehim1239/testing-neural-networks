@@ -1,0 +1,23 @@
+# Core ML
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Adversarial Robustness Toolbox (ART) — primary attack framework
+adversarial-robustness-toolbox[pytorch]>=1.17.0
+
+# Data / numerics
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0
+
+# Visualisation
+matplotlib>=3.7.0
+seaborn>=0.12.0
+Pillow>=9.5.0
+
+# Model hub
+timm>=0.9.0          # CIFAR-10 pretrained models via HuggingFace
+
+# Utilities
+pyyaml>=6.0
+tqdm>=4.65.0

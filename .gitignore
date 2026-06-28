@@ -219,8 +219,4 @@ __marimo__/
 
 # Project-specific
 data/
-<<<<<<< HEAD
 models/checkpoints/
-=======
-models/checkpoints/
->>>>>>> e41d11268e531d50aed506505be18db2f3a77f6d
