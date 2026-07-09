@@ -1,0 +1,100 @@
+#!/bin/bash
+# ==============================================================================
+# Phase 1 (FGSM / I-FGSM on EuroSAT) — multi-GPU via PySpark, single node.
+#
+# Runs experiments/phase1_whitebox/run_eurosat_fgsm_spark.py, which splits the
+# (attack, ε, subset) grid — 240 independent cells at the default 2 attacks ×
+# 4 ε × 30 repeats — across one Spark worker per GPU on this node. Each worker
+# is pinned to exactly one GPU via CUDA_VISIBLE_DEVICES, so there's no need
+# for Spark's GPU-resource-discovery machinery: one worker == one GPU, always.
+#
+# EDIT everything marked EDIT below to match your cluster (partition name,
+# module names, account, and GPUS_PER_NODE / --gres, which must agree).
+# ==============================================================================
+
+#SBATCH --job-name=phase1-fgsm-ifgsm-spark
+#SBATCH --partition=gpu                 # EDIT: your cluster's GPU partition
+#SBATCH --nodes=1
+#SBATCH --gres=gpu:4                    # EDIT: must match GPUS_PER_NODE below
+#SBATCH --cpus-per-task=32              # EDIT: a few CPU cores per GPU worker
+#SBATCH --mem=128G                      # EDIT: size for your GPU count / dataset
+#SBATCH --time=04:00:00                 # EDIT
+#SBATCH --output=slurm/logs/%x-%j.out
+#SBATCH --error=slurm/logs/%x-%j.err
+# #SBATCH --account=your-project-code   # EDIT: uncomment if your cluster requires it
+
+set -euo pipefail
+
+# Must match --gres=gpu:N above.
+GPUS_PER_NODE=4
+
+# ── Environment ───────────────────────────────────────────────────────────────
+# EDIT: replace with your cluster's module system / environment activation.
+# module load Java/17            # Spark (JVM) needs a Java runtime
+# module load cuda/12.1
+# module load Anaconda3
+# source activate adv-robustness # or: source /path/to/venv/bin/activate
+
+cd "$SLURM_SUBMIT_DIR"
+mkdir -p slurm/logs results/tables results/figures
+
+# ── Make sure the EuroSAT dataset is already on disk ─────────────────────────
+# torchvision's EuroSAT loader downloads + extracts on first use. With
+# GPUS_PER_NODE worker processes potentially hitting this concurrently on a
+# first run, that's a race. Pre-populate ./data once, e.g. from a login node:
+#     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
+# before submitting this job.
+
+# ── Locate the pip-installed Spark distribution (no separate module needed) ─
+export PYSPARK_PYTHON="$(command -v python)"
+export PYSPARK_DRIVER_PYTHON="$(command -v python)"
+export SPARK_HOME="$(python -c 'import pyspark, os; print(os.path.dirname(pyspark.__file__))')"
+export PATH="$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH"
+
+SPARK_WORK_ROOT="${TMPDIR:-/tmp}/spark-$SLURM_JOB_ID"
+export SPARK_LOG_DIR="$SLURM_SUBMIT_DIR/slurm/logs"
+mkdir -p "$SPARK_WORK_ROOT" "$SPARK_LOG_DIR"
+
+HOST=$(hostname)
+MASTER_URL="spark://${HOST}:7077"
+
+# ── Start a standalone Spark master on this node ─────────────────────────────
+export SPARK_MASTER_HOST="$HOST"
+start-master.sh
+sleep 5
+
+# ── Start one Spark worker per GPU, each pinned to exactly one GPU ──────────
+WORKER_PIDS=()
+for ((gpu = 0; gpu < GPUS_PER_NODE; gpu++)); do
+    CUDA_VISIBLE_DEVICES=$gpu "$SPARK_HOME/bin/spark-class" org.apache.spark.deploy.worker.Worker \
+        "$MASTER_URL" \
+        --host "$HOST" \
+        --port $((7100 + gpu)) \
+        --webui-port $((8081 + gpu)) \
+        --cores 1 \
+        --memory 24G \
+        --work-dir "$SPARK_WORK_ROOT/work-$gpu" \
+        >> "$SPARK_LOG_DIR/worker-${gpu}-${SLURM_JOB_ID}.log" 2>&1 &
+    WORKER_PIDS+=($!)
+done
+sleep 10
+
+cleanup() {
+    echo "Stopping Spark workers and master..."
+    for pid in "${WORKER_PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done
+    stop-master.sh || true
+}
+trap cleanup EXIT
+
+# ── Submit the driver: one Spark task per (attack, ε, subset) cell, one
+#    executor core per GPU worker started above ─────────────────────────────
+spark-submit \
+    --master "$MASTER_URL" \
+    --total-executor-cores "$GPUS_PER_NODE" \
+    --executor-cores 1 \
+    --conf spark.task.cpus=1 \
+    --conf spark.python.worker.reuse=true \
+    --conf spark.driver.memory=8g \
+    --conf spark.executor.memory=16g \
+    experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \
+    --config config/config.yaml

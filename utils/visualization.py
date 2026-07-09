@@ -18,25 +18,66 @@ CIFAR10_CLASSES = [
     "dog", "frog", "horse", "ship", "truck",
 ]
 
+# EuroSAT class names for image grids (alphabetical — matches ImageFolder indexing)
+EUROSAT_CLASSES = [
+    "AnnualCrop", "Forest", "HerbaceousVegetation", "Highway", "Industrial",
+    "Pasture", "PermanentCrop", "Residential", "River", "SeaLake",
+]
+
+
+def _errbar_from_ci(df: pd.DataFrame, mean_col: str, scale: float = 1.0) -> np.ndarray | None:
+    """
+    Build a (2, N) yerr array (in percent, if scale=100) from
+    `{mean_col}`_ci_low/_ci_high columns, or None if the DataFrame doesn't
+    carry CI columns (single-run data).
+    """
+    lo_col, hi_col = f"{mean_col}_ci_low", f"{mean_col}_ci_high"
+    if lo_col not in df.columns or hi_col not in df.columns:
+        return None
+    mean = df[mean_col]
+    return np.vstack([mean - df[lo_col], df[hi_col] - mean]) * scale
+
 
 def plot_accuracy_vs_eps(
     df: pd.DataFrame,
     title: str = "FGSM: Accuracy vs ε",
     save_path: str | Path | None = None,
 ) -> None:
-    
+    """
+    Plot accuracy / ASR vs ε. Accepts either single-run columns
+    (clean_acc, adv_acc, asr) or repeated-subsample summary columns
+    (clean_acc_mean, adv_acc_mean, asr_mean, plus *_ci_low/_ci_high), in
+    which case the mean is plotted with a 95% CI error bar (design §4.1).
+    """
+    has_ci = "clean_acc_mean" in df.columns
+    clean_col = "clean_acc_mean" if has_ci else "clean_acc"
+    adv_col   = "adv_acc_mean"   if has_ci else "adv_acc"
+    asr_col   = "asr_mean"       if has_ci else "asr"
+
     fig, ax1 = plt.subplots(figsize=(7, 4))
 
     eps_labels = df["eps_over_255"].astype(str) + "/255"
 
-    ax1.plot(eps_labels, df["clean_acc"] * 100, "k--", label="Clean accuracy", linewidth=1.5)
-    ax1.plot(eps_labels, df["adv_acc"] * 100,  "b-o", label="Adversarial accuracy", linewidth=1.5)
+    ax1.errorbar(
+        eps_labels, df[clean_col] * 100,
+        yerr=_errbar_from_ci(df, clean_col, scale=100),
+        fmt="k--", label="Clean accuracy", linewidth=1.5, capsize=3,
+    )
+    ax1.errorbar(
+        eps_labels, df[adv_col] * 100,
+        yerr=_errbar_from_ci(df, adv_col, scale=100),
+        fmt="b-o", label="Adversarial accuracy", linewidth=1.5, capsize=3,
+    )
     ax1.set_ylabel("Accuracy (%)")
     ax1.set_ylim(0, 105)
     ax1.set_xlabel("Perturbation budget ε")
 
     ax2 = ax1.twinx()
-    ax2.plot(eps_labels, df["asr"] * 100, "r-s", label="ASR (%)", linewidth=1.5, alpha=0.7)
+    ax2.errorbar(
+        eps_labels, df[asr_col] * 100,
+        yerr=_errbar_from_ci(df, asr_col, scale=100),
+        fmt="r-s", label="ASR (%)", linewidth=1.5, alpha=0.7, capsize=3,
+    )
     ax2.set_ylabel("Attack Success Rate (%)", color="r")
     ax2.tick_params(axis="y", labelcolor="r")
     ax2.set_ylim(0, 105)
@@ -52,7 +93,7 @@ def plot_accuracy_vs_eps(
     if save_path is not None:
         Path(save_path).parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(save_path, dpi=150, bbox_inches="tight")
-        print(f"  [plot] saved → {save_path}")
+        print(f"  [plot] saved -> {save_path}")
     else:
         plt.show()
     plt.close(fig)
@@ -67,6 +108,7 @@ def plot_adversarial_examples(
     n_cols: int = 8,
     class_names: list[str] | None = None,
     save_path: str | Path | None = None,
+    attack_name: str = "FGSM",
 ) -> None:
     """
     Grid showing clean image / adversarial image / perturbation (×10) triplets
@@ -81,6 +123,7 @@ def plot_adversarial_examples(
         n_cols:     Number of examples to show.
         class_names: Optional list of class name strings.
         save_path:  Save path or None to show interactively.
+        attack_name: Name of the attack, used in the figure title.
     """
     if class_names is None:
         class_names = [str(i) for i in range(max(y_true) + 1)]
@@ -114,13 +157,13 @@ def plot_adversarial_examples(
             if col == 0:
                 ax.set_ylabel(label, fontsize=8)
 
-    fig.suptitle(f"FGSM ε={eps:.4f} ({round(eps*255)}/255) — misclassified examples", fontsize=9)
+    fig.suptitle(f"{attack_name} ε={eps:.4f} ({round(eps*255)}/255) — misclassified examples", fontsize=9)
     fig.tight_layout()
 
     if save_path is not None:
         Path(save_path).parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(save_path, dpi=150, bbox_inches="tight")
-        print(f"  [plot] saved → {save_path}")
+        print(f"  [plot] saved -> {save_path}")
     else:
         plt.show()
     plt.close(fig)

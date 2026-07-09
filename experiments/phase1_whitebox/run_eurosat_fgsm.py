@@ -1,0 +1,347 @@
+"""
+Phase 1 white-box — FGSM and I-FGSM (BIM) on EuroSAT.
+
+Requires a fine-tuned checkpoint produced by finetune_eurosat.py
+(models/checkpoints/<model>_eurosat.pt).
+
+Implements the repeated sub-sampling protocol of Experimental Design §4.1:
+for each (attack, ε) cell, the attack is measured on `n_repeats` (default
+30) independent `subset_size`-image subsets of the EuroSAT test partition,
+drawn with seeds derived from the master seed and reused across every cell.
+Each headline metric is then reported as a mean with a 95% confidence
+interval computed from those repeats (utils/stats.py).
+
+Usage
+-----
+    python experiments/phase1_whitebox/run_eurosat_fgsm.py
+    python experiments/phase1_whitebox/run_eurosat_fgsm.py --num_samples 2000 --batch_size 64
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import torch
+import yaml
+
+# ── repo root on sys.path ────────────────────────────────────────────────────
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))
+
+from attacks.white_box.fgsm import FGSMAttack, build_art_classifier
+from attacks.white_box.ifgsm import IFGSMAttack
+from models.model_loader import load_eurosat_model
+from utils.datasets import get_eurosat_loaders, loader_to_numpy
+from utils.metrics import summarise_attack
+from utils.repeated_sampling import make_repeated_subsets
+from utils.stats import summarise_metrics_by_group
+from utils.visualization import EUROSAT_CLASSES, plot_accuracy_vs_eps, plot_adversarial_examples
+
+# ── logging ──────────────────────────────────────────────────────────────────
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s  %(levelname)-8s  %(message)s",
+    datefmt="%H:%M:%S",
+)
+log = logging.getLogger("phase1_eurosat")
+
+# Metrics aggregated over the 30 repeats into mean / std / 95% CI.
+METRIC_COLS = ["clean_acc", "adv_acc", "asr", "mean_linf", "max_linf", "throughput_img_s"]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def load_config(path: Path) -> dict:
+    with open(path) as f:
+        return yaml.safe_load(f)
+
+
+def set_seed(seed: int) -> None:
+    import random
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def resolve_device(cfg_device: str) -> str:
+    if cfg_device == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    return cfg_device
+
+
+def run_sweep(
+    attack_name: str,
+    attack_cls,
+    attack_kwargs_fn,
+    eps_values: list[float],
+    classifier,
+    subsets: list[dict],
+    clean_preds: list[np.ndarray],
+    batch_size: int,
+    fig_dir: Path,
+    prefix: str,
+) -> list[dict]:
+    """
+    Sweep one attack across ε values. For each ε, run the attack on every
+    subset in `subsets` (design §4.1) and return one raw metrics row per
+    (ε, subset) — i.e. `len(eps_values) * len(subsets)` rows.
+
+    A single illustrative example grid is saved per ε, from the first subset.
+    """
+    rows: list[dict] = []
+    for eps in eps_values:
+        eps_label = f"{round(eps*255)}/255"
+        log.info(f"  [{attack_name}] ε = {eps_label}  ({len(subsets)} repeats) …")
+
+        attack = attack_cls(classifier, eps=eps, batch_size=batch_size, **attack_kwargs_fn())
+
+        eps_elapsed = 0.0
+        for subset_idx, subset in enumerate(subsets):
+            x_sub, y_sub = subset["x"], subset["y"]
+            y_pred_clean_sub = clean_preds[subset_idx]
+
+            t_start = time.perf_counter()
+            x_adv = attack.generate(x_sub)
+            elapsed = time.perf_counter() - t_start
+            eps_elapsed += elapsed
+
+            y_pred_adv = attack.predict(classifier, x_adv)
+
+            row = summarise_attack(
+                eps=eps,
+                y_true=y_sub,
+                y_pred_clean=y_pred_clean_sub,
+                y_pred_adv=y_pred_adv,
+                x_clean=x_sub,
+                x_adv=x_adv,
+                elapsed_sec=elapsed,
+            )
+            row["subset_idx"] = subset_idx
+            row["subset_seed"] = subset["seed"]
+            rows.append(row)
+
+            if subset_idx == 0:
+                plot_adversarial_examples(
+                    x_clean=x_sub,
+                    x_adv=x_adv,
+                    y_true=y_sub,
+                    y_pred_adv=y_pred_adv,
+                    eps=eps,
+                    class_names=EUROSAT_CLASSES,
+                    attack_name=attack_name,
+                    save_path=fig_dir / f"{prefix}_examples_eps{round(eps*255):02d}.png",
+                )
+
+        adv_accs = [r["adv_acc"] for r in rows if r["eps"] == eps]
+        asrs = [r["asr"] for r in rows if r["eps"] == eps]
+        log.info(
+            f"    adv_acc={np.mean(adv_accs)*100:.2f}% ± {np.std(adv_accs)*100:.2f}%  "
+            f"ASR={np.mean(asrs)*100:.2f}% ± {np.std(asrs)*100:.2f}%  "
+            f"({eps_elapsed:.1f}s total, {len(subsets)} repeats)"
+        )
+    return rows
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Main
+# ─────────────────────────────────────────────────────────────────────────────
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Phase 1 — FGSM + I-FGSM on EuroSAT")
+    p.add_argument("--config",      type=str, default=str(REPO_ROOT / "config" / "config.yaml"))
+    p.add_argument("--model",       type=str, default=None, help="Override config phase1.model")
+    p.add_argument("--num_samples", type=int, default=None, help="Override config num_samples (None = full test split pool)")
+    p.add_argument("--n_repeats",   type=int, default=None, help="Override config phase1.n_repeats (number of subsets per cell)")
+    p.add_argument("--subset_size", type=int, default=None, help="Override config phase1.subset_size (images per subset)")
+    p.add_argument("--batch_size",  type=int, default=None, help="Override config batch_size")
+    p.add_argument("--device",      type=str, default=None, help="Override config device (cuda / cpu / auto)")
+    return p.parse_args()
+
+
+def main() -> None:
+    args   = parse_args()
+    cfg    = load_config(Path(args.config))
+    p1_cfg = cfg["phase1"]
+
+    model_name  = args.model       if args.model       is not None else p1_cfg["model"]
+    num_samples = args.num_samples if args.num_samples is not None else p1_cfg.get("num_samples")
+    n_repeats   = args.n_repeats   if args.n_repeats   is not None else p1_cfg["n_repeats"]
+    subset_size = args.subset_size if args.subset_size is not None else p1_cfg["subset_size"]
+    batch_size  = args.batch_size  if args.batch_size  is not None else p1_cfg["batch_size"]
+    device      = resolve_device(args.device if args.device is not None else p1_cfg["device"])
+
+    seed = cfg["seed"]
+    set_seed(seed)
+
+    log.info("=" * 60)
+    log.info(f"Phase 1 White-box — FGSM + I-FGSM × {model_name} × EuroSAT")
+    log.info(f"  device:        {device}")
+    log.info(f"  eval pool:     {num_samples or 'full held-out test split'}")
+    log.info(f"  n_repeats:     {n_repeats}")
+    log.info(f"  subset_size:   {subset_size}")
+    log.info(f"  batch_size:    {batch_size}")
+    log.info(f"  seed:          {seed}")
+    log.info("=" * 60)
+
+    # ── dataset config ───────────────────────────────────────────────────────
+    ds_cfg = cfg["datasets"]["eurosat"]
+    mean   = tuple(ds_cfg["mean"])
+    std    = tuple(ds_cfg["std"])
+
+    # ── load data (same fixed stratified split used for fine-tuning) ────────
+    log.info("Loading EuroSAT test split …")
+    data_dir = REPO_ROOT / cfg["paths"]["data_dir"]
+    ft_cfg = cfg["finetune"]["eurosat"]
+    _, test_loader = get_eurosat_loaders(
+        data_dir=str(data_dir),
+        batch_size=batch_size,
+        test_fraction=ft_cfg["test_fraction"],
+        num_samples=num_samples,
+        seed=seed,
+    )
+    x_pool, y_pool = loader_to_numpy(test_loader)
+    log.info(f"  Evaluation pool shape: {x_pool.shape}  labels: {y_pool.shape}")
+
+    # ── draw the 30 fixed repeated subsets ONCE — reused across every attack
+    #    and ε so the repeats are paired (design §4.1) ───────────────────────
+    subsets = make_repeated_subsets(
+        x_pool, y_pool, subset_size=subset_size, n_repeats=n_repeats, master_seed=seed,
+    )
+    log.info(f"  Drew {len(subsets)} subsets of {subset_size} images (seeds derived from master seed {seed})")
+
+    # ── load fine-tuned model ────────────────────────────────────────────────
+    log.info(f"Loading fine-tuned {model_name} (EuroSAT) …")
+    ckpt_dir = REPO_ROOT / cfg["paths"]["checkpoint_dir"]
+    model = load_eurosat_model(model_name, ckpt_dir, device)
+
+    n_params = sum(p.numel() for p in model.parameters())
+    log.info(f"  Model params: {n_params:,}")
+
+    # ── build ART classifier ─────────────────────────────────────────────────
+    classifier = build_art_classifier(
+        model=model,
+        mean=mean,
+        std=std,
+        input_shape=(3, ds_cfg["image_size"], ds_cfg["image_size"]),
+        num_classes=ds_cfg["num_classes"],
+        device=device,
+    )
+
+    # ── clean predictions per subset (computed once, reused by every attack
+    #    and ε so we don't re-run inference on the same clean images) ────────
+    log.info("Evaluating clean accuracy per subset …")
+    t0 = time.perf_counter()
+    clean_preds = [np.argmax(classifier.predict(s["x"]), axis=1) for s in subsets]
+    clean_accs = [float(np.mean(s["y"] == p)) for s, p in zip(subsets, clean_preds)]
+    log.info(
+        f"  Clean accuracy: {np.mean(clean_accs)*100:.2f}% ± {np.std(clean_accs)*100:.2f}%  "
+        f"({time.perf_counter()-t0:.1f}s)"
+    )
+
+    fig_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "figures"
+    tables_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "tables"
+    tables_dir.mkdir(parents=True, exist_ok=True)
+
+    all_rows: list[dict] = []
+
+    # ── FGSM sweep ────────────────────────────────────────────────────────────
+    fgsm_eps = cfg["attacks"]["fgsm"]["eps_values"]
+    log.info(f"Starting FGSM ε sweep: {[round(e*255) for e in fgsm_eps]}/255")
+    fgsm_rows = run_sweep(
+        attack_name="FGSM",
+        attack_cls=FGSMAttack,
+        attack_kwargs_fn=lambda: {},
+        eps_values=fgsm_eps,
+        classifier=classifier,
+        subsets=subsets,
+        clean_preds=clean_preds,
+        batch_size=batch_size,
+        fig_dir=fig_dir,
+        prefix="phase1_fgsm_eurosat",
+    )
+    for row in fgsm_rows:
+        row["attack"] = "FGSM"
+    all_rows.extend(fgsm_rows)
+
+    # ── I-FGSM sweep ──────────────────────────────────────────────────────────
+    ifgsm_cfg = cfg["attacks"]["ifgsm"]
+    ifgsm_eps = ifgsm_cfg["eps_values"]
+    max_iter  = ifgsm_cfg["max_iter"]
+    log.info(f"Starting I-FGSM ε sweep: {[round(e*255) for e in ifgsm_eps]}/255  (max_iter={max_iter})")
+    ifgsm_rows = run_sweep(
+        attack_name="I-FGSM",
+        attack_cls=IFGSMAttack,
+        attack_kwargs_fn=lambda: {"max_iter": max_iter},
+        eps_values=ifgsm_eps,
+        classifier=classifier,
+        subsets=subsets,
+        clean_preds=clean_preds,
+        batch_size=batch_size,
+        fig_dir=fig_dir,
+        prefix="phase1_ifgsm_eurosat",
+    )
+    for row in ifgsm_rows:
+        row["attack"] = "I-FGSM"
+    all_rows.extend(ifgsm_rows)
+
+    # ── save raw per-subset results CSV (one row per attack × ε × subset) ───
+    raw_df = pd.DataFrame(all_rows)
+    raw_df.insert(1, "model",   model_name)
+    raw_df.insert(2, "dataset", "EuroSAT")
+    raw_df = raw_df[["attack", "model", "dataset"] +
+                     [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
+
+    raw_csv_path = tables_dir / f"phase1_fgsm_ifgsm_eurosat_{model_name}_raw.csv"
+    raw_df.to_csv(raw_csv_path, index=False)
+    log.info(f"Raw per-subset results ({len(raw_df)} rows) saved -> {raw_csv_path}")
+
+    # ── aggregate the 30 repeats per (attack, ε) into mean / std / 95% CI ───
+    summary_df = summarise_metrics_by_group(
+        raw_df, group_cols=["attack", "eps", "eps_over_255"], metric_cols=METRIC_COLS,
+    )
+    summary_df.insert(1, "model",   model_name)
+    summary_df.insert(2, "dataset", "EuroSAT")
+
+    summary_csv_path = tables_dir / f"phase1_fgsm_ifgsm_eurosat_{model_name}_summary.csv"
+    summary_df.to_csv(summary_csv_path, index=False)
+    log.info(f"Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
+
+    # ── accuracy vs ε plots (mean ± 95% CI, one per attack) ─────────────────
+    for attack_name, df_attack in summary_df.groupby("attack"):
+        plot_accuracy_vs_eps(
+            df=df_attack.sort_values("eps").reset_index(drop=True),
+            title=f"Phase 1 — {attack_name}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
+            save_path=fig_dir / f"phase1_{attack_name.lower().replace('-', '')}_accuracy_vs_eps_eurosat.png",
+        )
+
+    # ── summary table ────────────────────────────────────────────────────────
+    log.info("\n" + "=" * 60)
+    log.info(f"SUMMARY (mean ± 95% CI over {n_repeats} repeats)")
+    log.info("=" * 60)
+    display_df = summary_df[[
+        "attack", "eps_over_255",
+        "clean_acc_mean", "adv_acc_mean", "asr_mean", "throughput_img_s_mean",
+    ]].rename(columns={
+        "eps_over_255":          "eps (/255)",
+        "clean_acc_mean":        "Clean Acc",
+        "adv_acc_mean":          "Adv Acc",
+        "asr_mean":              "ASR",
+        "throughput_img_s_mean": "img/s",
+    })
+    print(display_df.to_string(index=False, float_format="{:.4f}".format))
+    log.info("=" * 60)
+    log.info("Phase 1 EuroSAT (FGSM + I-FGSM) complete.")
+
+
+if __name__ == "__main__":
+    main()

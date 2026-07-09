@@ -6,4 +6,6 @@ from .metrics import (
     linf_perturbation,
     summarise_attack,
 )
+from .repeated_sampling import derive_subset_seeds, make_repeated_subsets
+from .stats import summarise_repeats, summarise_metrics_by_group
 from .visualization import plot_accuracy_vs_eps, plot_adversarial_examples

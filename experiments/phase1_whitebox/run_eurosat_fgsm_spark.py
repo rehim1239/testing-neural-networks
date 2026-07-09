@@ -1,0 +1,348 @@
+"""
+Phase 1 white-box — FGSM / I-FGSM on EuroSAT, parallelized across GPUs with PySpark.
+
+Same repeated sub-sampling protocol as run_eurosat_fgsm.py (Experimental
+Design §4.1): every (attack, ε, subset) cell — 2 attacks × 4 ε × n_repeats
+subsets, 240 cells at the default n_repeats=30 — is an independent unit of
+work, so each cell becomes one Spark task. This is intended to run under
+slurm/run_phase1_spark.slurm, which starts one Spark worker per GPU on a
+single node, each worker pinned to exactly one GPU via CUDA_VISIBLE_DEVICES
+— so every task Spark schedules lands on exactly one GPU with no cross-task
+contention, and no Spark GPU-resource-discovery script is needed.
+
+Each executor process lazily loads the model / ART classifier / 30 fixed
+subsets once (see `_get_worker_state`) and reuses them across every task
+Spark routes to that process (PySpark reuses python worker processes by
+default), so the 240 tasks pay full setup cost once per GPU, not once per
+task.
+
+Outputs (raw per-subset CSV, aggregated mean±95% CI CSV, plots) are byte-
+for-byte comparable in shape to run_eurosat_fgsm.py's — same file names,
+same columns — just computed in parallel.
+
+Usage
+-----
+Not meant to be run directly with `python`; submit via spark-submit (see
+slurm/run_phase1_spark.slurm for the full launch sequence):
+
+    spark-submit --master spark://<host>:7077 --total-executor-cores 4 \\
+        experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \\
+        --config config/config.yaml
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yaml
+
+# ── repo root on sys.path ────────────────────────────────────────────────────
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))
+
+from pyspark import SparkConf, SparkContext
+
+from utils.repeated_sampling import make_repeated_subsets
+from utils.stats import summarise_metrics_by_group
+
+# ── logging ──────────────────────────────────────────────────────────────────
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s  %(levelname)-8s  %(message)s",
+    datefmt="%H:%M:%S",
+)
+log = logging.getLogger("phase1_eurosat_spark")
+
+METRIC_COLS = ["clean_acc", "adv_acc", "asr", "mean_linf", "max_linf", "throughput_img_s"]
+
+# Populated once per Spark executor process by `_get_worker_state`, and
+# reused by every task PySpark subsequently routes to that same process.
+# Module-level global by design — this is the standard PySpark idiom for
+# amortising expensive per-worker setup (model load, GPU context, ...)
+# across many small tasks.
+_WORKER_STATE: dict = {}
+
+
+def _get_worker_state(
+    cfg: dict, model_name: str, seed: int, n_repeats: int, subset_size: int,
+) -> dict:
+    """
+    Build (once per executor process) the fine-tuned model, ART classifier,
+    and the 30 fixed repeated subsets, cached in `_WORKER_STATE`.
+
+    Every worker independently reconstructs the same 30 subsets from the
+    same master seed — cheap (index arithmetic over a small pool) and avoids
+    shipping ~hundreds of MB of image arrays through Spark's serialisation.
+    """
+    if _WORKER_STATE:
+        return _WORKER_STATE
+
+    import matplotlib
+    matplotlib.use("Agg")  # headless compute node — no display available
+
+    import torch
+
+    sys.path.insert(0, str(REPO_ROOT))
+    from attacks.white_box.fgsm import build_art_classifier
+    from models.model_loader import load_eurosat_model
+    from utils.datasets import get_eurosat_loaders, loader_to_numpy
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.manual_seed(seed)
+
+    ds_cfg = cfg["datasets"]["eurosat"]
+    ft_cfg = cfg["finetune"]["eurosat"]
+    p1_cfg = cfg["phase1"]
+    data_dir = REPO_ROOT / cfg["paths"]["data_dir"]
+    ckpt_dir = REPO_ROOT / cfg["paths"]["checkpoint_dir"]
+
+    _, test_loader = get_eurosat_loaders(
+        data_dir=str(data_dir),
+        batch_size=p1_cfg["batch_size"],
+        test_fraction=ft_cfg["test_fraction"],
+        num_samples=p1_cfg.get("num_samples"),
+        seed=seed,
+    )
+    x_pool, y_pool = loader_to_numpy(test_loader)
+    subsets = make_repeated_subsets(
+        x_pool, y_pool, subset_size=subset_size, n_repeats=n_repeats, master_seed=seed,
+    )
+
+    model = load_eurosat_model(model_name, ckpt_dir, device)
+    classifier = build_art_classifier(
+        model=model,
+        mean=tuple(ds_cfg["mean"]),
+        std=tuple(ds_cfg["std"]),
+        input_shape=(3, ds_cfg["image_size"], ds_cfg["image_size"]),
+        num_classes=ds_cfg["num_classes"],
+        device=device,
+    )
+
+    _WORKER_STATE.update({
+        "device": device,
+        "classifier": classifier,
+        "subsets": subsets,
+        "clean_preds": {},  # subset_idx -> np.ndarray, filled lazily on first use
+        "fig_dir": REPO_ROOT / cfg["paths"]["results_dir"] / "figures",
+        "batch_size": p1_cfg["batch_size"],
+    })
+    log.info(f"[worker] state initialised on device={device}")
+    return _WORKER_STATE
+
+
+def _run_one_cell(
+    task: dict, cfg: dict, model_name: str, seed: int, n_repeats: int, subset_size: int,
+) -> dict:
+    """
+    Run one (attack, ε, subset) cell. Executed on a Spark executor — must be
+    self-contained (all imports local) since it's shipped to a separate
+    process, possibly a separate node.
+    """
+    import matplotlib
+    matplotlib.use("Agg")  # must precede the first `matplotlib.pyplot` import below
+
+    from attacks.white_box.fgsm import FGSMAttack
+    from attacks.white_box.ifgsm import IFGSMAttack
+    from utils.metrics import summarise_attack
+    from utils.visualization import EUROSAT_CLASSES, plot_adversarial_examples
+
+    state = _get_worker_state(cfg, model_name, seed, n_repeats, subset_size)
+    classifier = state["classifier"]
+    subset = state["subsets"][task["subset_idx"]]
+    x_sub, y_sub = subset["x"], subset["y"]
+
+    if task["subset_idx"] not in state["clean_preds"]:
+        state["clean_preds"][task["subset_idx"]] = np.argmax(classifier.predict(x_sub), axis=1)
+    y_pred_clean = state["clean_preds"][task["subset_idx"]]
+
+    if task["attack"] == "FGSM":
+        attack = FGSMAttack(classifier, eps=task["eps"], batch_size=state["batch_size"])
+    else:
+        attack = IFGSMAttack(
+            classifier, eps=task["eps"], max_iter=task["max_iter"], batch_size=state["batch_size"],
+        )
+
+    t0 = time.perf_counter()
+    x_adv = attack.generate(x_sub)
+    elapsed = time.perf_counter() - t0
+    y_pred_adv = attack.predict(classifier, x_adv)
+
+    row = summarise_attack(
+        eps=task["eps"],
+        y_true=y_sub,
+        y_pred_clean=y_pred_clean,
+        y_pred_adv=y_pred_adv,
+        x_clean=x_sub,
+        x_adv=x_adv,
+        elapsed_sec=elapsed,
+    )
+    row["attack"] = task["attack"]
+    row["subset_idx"] = task["subset_idx"]
+    row["subset_seed"] = subset["seed"]
+    row["executor_device"] = state["device"]
+
+    # One illustrative example grid per (attack, ε), from subset 0 only —
+    # not all n_repeats, to avoid 240 near-duplicate figures.
+    if task["subset_idx"] == 0:
+        prefix = "phase1_fgsm_eurosat" if task["attack"] == "FGSM" else "phase1_ifgsm_eurosat"
+        plot_adversarial_examples(
+            x_clean=x_sub,
+            x_adv=x_adv,
+            y_true=y_sub,
+            y_pred_adv=y_pred_adv,
+            eps=task["eps"],
+            class_names=EUROSAT_CLASSES,
+            attack_name=task["attack"],
+            save_path=state["fig_dir"] / f"{prefix}_examples_eps{round(task['eps']*255):02d}.png",
+        )
+
+    return row
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Driver
+# ─────────────────────────────────────────────────────────────────────────────
+
+def load_config(path: Path) -> dict:
+    with open(path) as f:
+        return yaml.safe_load(f)
+
+
+def build_tasks(cfg: dict, n_repeats: int) -> list[dict]:
+    """One task per (attack, ε, subset) cell — the unit of Spark parallelism."""
+    tasks: list[dict] = []
+    for eps in cfg["attacks"]["fgsm"]["eps_values"]:
+        for subset_idx in range(n_repeats):
+            tasks.append({"attack": "FGSM", "eps": eps, "max_iter": None, "subset_idx": subset_idx})
+
+    ifgsm_cfg = cfg["attacks"]["ifgsm"]
+    for eps in ifgsm_cfg["eps_values"]:
+        for subset_idx in range(n_repeats):
+            tasks.append({
+                "attack": "I-FGSM", "eps": eps, "max_iter": ifgsm_cfg["max_iter"], "subset_idx": subset_idx,
+            })
+    return tasks
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Phase 1 — FGSM + I-FGSM on EuroSAT (PySpark, multi-GPU)")
+    p.add_argument("--config",      type=str, default=str(REPO_ROOT / "config" / "config.yaml"))
+    p.add_argument("--model",       type=str, default=None, help="Override config phase1.model")
+    p.add_argument("--num_samples", type=int, default=None, help="Override config num_samples (None = full test split pool)")
+    p.add_argument("--n_repeats",   type=int, default=None, help="Override config phase1.n_repeats (number of subsets per cell)")
+    p.add_argument("--subset_size", type=int, default=None, help="Override config phase1.subset_size (images per subset)")
+    p.add_argument("--batch_size",  type=int, default=None, help="Override config batch_size")
+    return p.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    cfg = load_config(Path(args.config))
+    p1_cfg = cfg["phase1"]
+
+    model_name  = args.model       if args.model       is not None else p1_cfg["model"]
+    n_repeats   = args.n_repeats   if args.n_repeats   is not None else p1_cfg["n_repeats"]
+    subset_size = args.subset_size if args.subset_size is not None else p1_cfg["subset_size"]
+    if args.num_samples is not None:
+        p1_cfg["num_samples"] = args.num_samples
+    if args.batch_size is not None:
+        p1_cfg["batch_size"] = args.batch_size
+
+    seed = cfg["seed"]
+
+    log.info("=" * 60)
+    log.info(f"Phase 1 White-box (Spark) — FGSM + I-FGSM × {model_name} × EuroSAT")
+    log.info(f"  eval pool:     {p1_cfg.get('num_samples') or 'full held-out test split'}")
+    log.info(f"  n_repeats:     {n_repeats}")
+    log.info(f"  subset_size:   {subset_size}")
+    log.info(f"  batch_size:    {p1_cfg['batch_size']}")
+    log.info(f"  seed:          {seed}")
+    log.info("=" * 60)
+
+    tasks = build_tasks(cfg, n_repeats)
+    log.info(f"Built {len(tasks)} (attack, ε, subset) tasks")
+
+    conf = SparkConf().setAppName(f"phase1-eurosat-fgsm-ifgsm-{model_name}")
+    sc = SparkContext(conf=conf)
+    sc.setLogLevel("WARN")
+
+    try:
+        # One partition per task: with heterogeneous per-task runtime
+        # (I-FGSM's 10 iterations vs. FGSM's 1), this lets Spark hand each
+        # GPU worker the next task as soon as it's free, rather than
+        # pinning a fixed static chunk of tasks to each worker up front.
+        rdd = sc.parallelize(tasks, numSlices=len(tasks))
+        t0 = time.perf_counter()
+        rows = rdd.map(
+            lambda t: _run_one_cell(t, cfg, model_name, seed, n_repeats, subset_size)
+        ).collect()
+        wall_elapsed = time.perf_counter() - t0
+        log.info(f"All {len(rows)} tasks completed in {wall_elapsed:.1f}s wall-clock")
+    finally:
+        sc.stop()
+
+    # ── save raw per-subset results CSV ──────────────────────────────────────
+    raw_df = pd.DataFrame(rows)
+    raw_df.insert(1, "model",   model_name)
+    raw_df.insert(2, "dataset", "EuroSAT")
+    raw_df = raw_df[["attack", "model", "dataset"] +
+                     [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
+
+    tables_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "tables"
+    tables_dir.mkdir(parents=True, exist_ok=True)
+    fig_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "figures"
+
+    raw_csv_path = tables_dir / f"phase1_fgsm_ifgsm_eurosat_{model_name}_raw.csv"
+    raw_df.to_csv(raw_csv_path, index=False)
+    log.info(f"Raw per-subset results ({len(raw_df)} rows) saved -> {raw_csv_path}")
+
+    # ── aggregate the repeats per (attack, ε) into mean / std / 95% CI ──────
+    summary_df = summarise_metrics_by_group(
+        raw_df, group_cols=["attack", "eps", "eps_over_255"], metric_cols=METRIC_COLS,
+    )
+    summary_df.insert(1, "model",   model_name)
+    summary_df.insert(2, "dataset", "EuroSAT")
+
+    summary_csv_path = tables_dir / f"phase1_fgsm_ifgsm_eurosat_{model_name}_summary.csv"
+    summary_df.to_csv(summary_csv_path, index=False)
+    log.info(f"Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
+
+    # ── accuracy vs ε plots (mean ± 95% CI, one per attack) ─────────────────
+    import matplotlib
+    matplotlib.use("Agg")
+    from utils.visualization import plot_accuracy_vs_eps
+
+    for attack_name, df_attack in summary_df.groupby("attack"):
+        plot_accuracy_vs_eps(
+            df=df_attack.sort_values("eps").reset_index(drop=True),
+            title=f"Phase 1 — {attack_name}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
+            save_path=fig_dir / f"phase1_{attack_name.lower().replace('-', '')}_accuracy_vs_eps_eurosat.png",
+        )
+
+    # ── summary table ────────────────────────────────────────────────────────
+    log.info("\n" + "=" * 60)
+    log.info(f"SUMMARY (mean ± 95% CI over {n_repeats} repeats)")
+    log.info("=" * 60)
+    display_df = summary_df[[
+        "attack", "eps_over_255",
+        "clean_acc_mean", "adv_acc_mean", "asr_mean", "throughput_img_s_mean",
+    ]].rename(columns={
+        "eps_over_255":          "eps (/255)",
+        "clean_acc_mean":        "Clean Acc",
+        "adv_acc_mean":          "Adv Acc",
+        "asr_mean":              "ASR",
+        "throughput_img_s_mean": "img/s",
+    })
+    print(display_df.to_string(index=False, float_format="{:.4f}".format))
+    log.info("=" * 60)
+    log.info("Phase 1 EuroSAT (FGSM + I-FGSM, Spark) complete.")
+
+
+if __name__ == "__main__":
+    main()

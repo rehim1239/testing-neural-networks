@@ -231,7 +231,7 @@ def main() -> None:
     print(
         results_df[["eps_over_255", "clean_acc", "adv_acc", "asr", "throughput_img_s"]]
         .rename(columns={
-            "eps_over_255":     "ε (/255)",
+            "eps_over_255":     "eps (/255)",
             "clean_acc":        "Clean Acc",
             "adv_acc":          "Adv Acc",
             "asr":              "ASR",

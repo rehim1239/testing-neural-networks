@@ -69,6 +69,28 @@ attacks:
     max_iter:    5000
     batch_size:  64
 
+  ifgsm:
+    # I-FGSM / BIM (Kurakin et al.) — iterative counterpart to FGSM, no random start.
+    eps_values: [0.00784, 0.01569, 0.03137, 0.06275]
+    max_iter:   10          # eps_step defaults to eps / max_iter
+    targeted:   false
+    batch_size: 128
+
+# ----- EuroSAT fine-tuning recipe ----------------------------
+# One shared recipe across all three backbones (design §3.1) — same optimiser,
+# LR schedule, augmentation and epoch count for every model.
+finetune:
+  eurosat:
+    test_fraction: 0.2       # stratified split; rest is training data
+    epochs:        15
+    batch_size:    64
+    optimizer:     sgd
+    lr:            0.01
+    momentum:      0.9
+    weight_decay:  0.0005
+    lr_schedule:   cosine    # CosineAnnealingLR over `epochs`
+    augment:       true      # random flips + rotation (label-preserving for satellite tiles)
+
 # ----- Phase 0 pilot ----------------------------------------
 phase0:
   model:       resnet18
@@ -78,4 +100,20 @@ phase0:
   # Number of test images to use; set to null for the full 10 000-image test set.
   # 1000 is fast enough for a laptop pilot run (~5–10 min on RTX 3060).
   num_samples: 1000
+  device:      auto   # "auto" → cuda if available, else cpu
+
+# ----- Phase 1 white-box (EuroSAT) ---------------------------
+phase1:
+  model:       resnet18
+  dataset:     eurosat
+  attacks:     [fgsm, ifgsm]
+  batch_size:  128
+  # Evaluation pool: set to null to draw subsets from the full held-out test
+  # split (design §3.2); shrink for a fast dev smoke test.
+  num_samples: null
+  # Repeated sub-sampling protocol (design §4.1): every (attack, ε) cell is
+  # measured on this many independent subsets of subset_size images, drawn
+  # with seeds derived from the master `seed` and reused across every cell.
+  n_repeats:    30
+  subset_size:  1000
   device:      auto   # "auto" → cuda if available, else cpu
