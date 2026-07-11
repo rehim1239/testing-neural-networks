@@ -13,27 +13,26 @@
 # ==============================================================================
 
 #SBATCH --job-name=phase1-fgsm-ifgsm-spark
-#SBATCH --partition=gpu                 # EDIT: your cluster's GPU partition
+#SBATCH --partition=gpu                 # EDIT: confirm via `sinfo` — Stanage's GPU partition
 #SBATCH --nodes=1
-#SBATCH --gres=gpu:4                    # EDIT: must match GPUS_PER_NODE below
-#SBATCH --cpus-per-task=32              # EDIT: a few CPU cores per GPU worker
-#SBATCH --mem=128G                      # EDIT: size for your GPU count / dataset
-#SBATCH --time=04:00:00                 # EDIT
+#SBATCH --gres=gpu:2                    # EDIT: must match GPUS_PER_NODE below
+#SBATCH --cpus-per-task=16              # 8 cores per GPU
+#SBATCH --mem=64G                       # EuroSAT + a small ResNet18 don't need much
+#SBATCH --time=01:00:00                 # start conservative, raise once you know real runtime
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
-# #SBATCH --account=your-project-code   # EDIT: uncomment if your cluster requires it
+# #SBATCH --account=your-project-code   # EDIT: uncomment if Stanage requires it for GPU jobs
 
 set -euo pipefail
 
 # Must match --gres=gpu:N above.
-GPUS_PER_NODE=4
+GPUS_PER_NODE=2
 
 # ── Environment ───────────────────────────────────────────────────────────────
-# EDIT: replace with your cluster's module system / environment activation.
-# module load Java/17            # Spark (JVM) needs a Java runtime
-# module load cuda/12.1
-# module load Anaconda3
-# source activate adv-robustness # or: source /path/to/venv/bin/activate
+module load Java/17.0.4              # Spark (JVM) needs a Java runtime
+module load Anaconda3/2024.02-1
+
+source activate adv-robustness        # EDIT: match the conda env name you created
 
 cd "$SLURM_SUBMIT_DIR"
 mkdir -p slurm/logs results/tables results/figures
@@ -72,7 +71,7 @@ for ((gpu = 0; gpu < GPUS_PER_NODE; gpu++)); do
         --port $((7100 + gpu)) \
         --webui-port $((8081 + gpu)) \
         --cores 1 \
-        --memory 24G \
+        --memory 16G \
         --work-dir "$SPARK_WORK_ROOT/work-$gpu" \
         >> "$SPARK_LOG_DIR/worker-${gpu}-${SLURM_JOB_ID}.log" 2>&1 &
     WORKER_PIDS+=($!)
