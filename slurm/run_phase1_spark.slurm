@@ -50,9 +50,11 @@ export PYSPARK_DRIVER_PYTHON="$(command -v python)"
 export SPARK_HOME="$(python -c 'import pyspark, os; print(os.path.dirname(pyspark.__file__))')"
 export PATH="$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH"
 
-SPARK_WORK_ROOT="${TMPDIR:-/tmp}/spark-$SLURM_JOB_ID"
+SPARK_WORK_ROOT="/mnt/parscratch/users/acs25ra"   # EDIT: your parscratch path
 export SPARK_LOG_DIR="$SLURM_SUBMIT_DIR/slurm/logs"
-mkdir -p "$SPARK_WORK_ROOT" "$SPARK_LOG_DIR"
+export SPARK_CONF_DIR="$SPARK_WORK_ROOT/conf"
+SPARK_LOCAL_DIR="$SPARK_WORK_ROOT/local"
+mkdir -p "$SPARK_WORK_ROOT" "$SPARK_LOG_DIR" "$SPARK_CONF_DIR" "$SPARK_LOCAL_DIR"
 
 HOST=$(hostname)
 MASTER_URL="spark://${HOST}:7077"
@@ -95,5 +97,6 @@ spark-submit \
     --conf spark.python.worker.reuse=true \
     --conf spark.driver.memory=8g \
     --conf spark.executor.memory=16g \
+    --conf spark.local.dir="$SPARK_LOCAL_DIR" \
     experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \
     --config config/config.yaml
