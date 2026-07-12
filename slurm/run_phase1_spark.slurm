@@ -4,9 +4,11 @@
 #
 # Runs experiments/phase1_whitebox/run_eurosat_fgsm_spark.py, which splits the
 # (attack, ε, subset) grid — 240 independent cells at the default 2 attacks ×
-# 4 ε × 30 repeats — across one Spark worker per GPU on this node. Each worker
-# is pinned to exactly one GPU via CUDA_VISIBLE_DEVICES, so there's no need
-# for Spark's GPU-resource-discovery machinery: one worker == one GPU, always.
+# 4 ε × 30 repeats — across Spark local[N] mode (N = GPUS_PER_NODE) on this
+# node. pip-installed pyspark ships no standalone-cluster scripts, so each
+# Spark worker process claims its own GPU via a file lock the first time it
+# runs a task (see PHASE1_GPU_COUNT / PHASE1_GPU_LOCK_DIR below), instead of
+# the OS-level CUDA_VISIBLE_DEVICES pinning a real standalone cluster would use.
 #
 # EDIT everything marked EDIT below to match your cluster (partition name,
 # module names, account, and GPUS_PER_NODE / --gres, which must agree).
@@ -62,47 +64,24 @@ export SPARK_CONF_DIR="$SPARK_WORK_ROOT/conf"
 SPARK_LOCAL_DIR="$SPARK_WORK_ROOT/local"
 mkdir -p "$SPARK_WORK_ROOT" "$SPARK_LOG_DIR" "$SPARK_CONF_DIR" "$SPARK_LOCAL_DIR"
 
-HOST=$(hostname)
-MASTER_URL="spark://${HOST}:7077"
+# ── GPU pinning for Spark local mode ─────────────────────────────────────────
+# pip-installed pyspark ships no standalone-cluster scripts (no
+# start-master.sh), so we run in local[N] mode instead of a real cluster.
+# Local mode gives every worker process the same CUDA_VISIBLE_DEVICES, so
+# GPU pinning happens inside the Python driver instead (see _claim_gpu in
+# run_eurosat_fgsm_spark.py) — each worker process claims its own GPU via a
+# file lock in PHASE1_GPU_LOCK_DIR the first time it runs a task.
+export PHASE1_GPU_COUNT="$GPUS_PER_NODE"
+export PHASE1_GPU_LOCK_DIR="$SPARK_WORK_ROOT/gpu-locks"
+rm -rf "$PHASE1_GPU_LOCK_DIR"   # clear stale locks from any previous run
+mkdir -p "$PHASE1_GPU_LOCK_DIR"
 
-# ── Start a standalone Spark master on this node ─────────────────────────────
-export SPARK_MASTER_HOST="$HOST"
-start-master.sh
-sleep 5
-
-# ── Start one Spark worker per GPU, each pinned to exactly one GPU ──────────
-WORKER_PIDS=()
-for ((gpu = 0; gpu < GPUS_PER_NODE; gpu++)); do
-    CUDA_VISIBLE_DEVICES=$gpu "$SPARK_HOME/bin/spark-class" org.apache.spark.deploy.worker.Worker \
-        "$MASTER_URL" \
-        --host "$HOST" \
-        --port $((7100 + gpu)) \
-        --webui-port $((8081 + gpu)) \
-        --cores 1 \
-        --memory 16G \
-        --work-dir "$SPARK_WORK_ROOT/work-$gpu" \
-        >> "$SPARK_LOG_DIR/worker-${gpu}-${SLURM_JOB_ID}.log" 2>&1 &
-    WORKER_PIDS+=($!)
-done
-sleep 10
-
-cleanup() {
-    echo "Stopping Spark workers and master..."
-    for pid in "${WORKER_PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done
-    stop-master.sh || true
-}
-trap cleanup EXIT
-
-# ── Submit the driver: one Spark task per (attack, ε, subset) cell, one
-#    executor core per GPU worker started above ─────────────────────────────
+# ── Submit the driver: one Spark task per (attack, ε, subset) cell, up to
+#    GPUS_PER_NODE running concurrently ─────────────────────────────────────
 spark-submit \
-    --master "$MASTER_URL" \
-    --total-executor-cores "$GPUS_PER_NODE" \
-    --executor-cores 1 \
-    --conf spark.task.cpus=1 \
+    --master "local[$GPUS_PER_NODE]" \
     --conf spark.python.worker.reuse=true \
-    --conf spark.driver.memory=8g \
-    --conf spark.executor.memory=16g \
+    --conf spark.driver.memory=16g \
     --conf spark.local.dir="$SPARK_LOCAL_DIR" \
     experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \
     --config config/config.yaml

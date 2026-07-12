@@ -4,17 +4,25 @@ Phase 1 white-box — FGSM / I-FGSM on EuroSAT, parallelized across GPUs with Py
 Same repeated sub-sampling protocol as run_eurosat_fgsm.py (Experimental
 Design §4.1): every (attack, ε, subset) cell — 2 attacks × 4 ε × n_repeats
 subsets, 240 cells at the default n_repeats=30 — is an independent unit of
-work, so each cell becomes one Spark task. This is intended to run under
-slurm/run_phase1_spark.slurm, which starts one Spark worker per GPU on a
-single node, each worker pinned to exactly one GPU via CUDA_VISIBLE_DEVICES
-— so every task Spark schedules lands on exactly one GPU with no cross-task
-contention, and no Spark GPU-resource-discovery script is needed.
+work, so each cell becomes one Spark task. This runs under Spark **local
+mode** (`--master local[N]`, N = GPU count) via slurm/run_phase1_spark.slurm
+— pip-installed pyspark ships no standalone-cluster scripts
+(start-master.sh etc.), so a real multi-node/multi-process standalone
+cluster isn't available here.
 
-Each executor process lazily loads the model / ART classifier / 30 fixed
+Since local mode has no per-process CUDA_VISIBLE_DEVICES pinning (all
+Spark python worker processes are children of the same driver and see all
+GPUs), each worker process instead claims a distinct GPU for itself via a
+file lock the first time it handles a task (see `_claim_gpu`), and keeps
+using that GPU for every subsequent task routed to it — `spark.python.
+worker.reuse=true` keeps worker processes alive across tasks, so this
+claim-once pattern is safe and mirrors "one worker == one GPU" without
+needing OS-level process pinning.
+
+Each worker process lazily loads the model / ART classifier / 30 fixed
 subsets once (see `_get_worker_state`) and reuses them across every task
-Spark routes to that process (PySpark reuses python worker processes by
-default), so the 240 tasks pay full setup cost once per GPU, not once per
-task.
+routed to that process, so the 240 tasks pay full setup cost once per
+worker, not once per task.
 
 Outputs (raw per-subset CSV, aggregated mean±95% CI CSV, plots) are byte-
 for-byte comparable in shape to run_eurosat_fgsm.py's — same file names,
@@ -25,7 +33,7 @@ Usage
 Not meant to be run directly with `python`; submit via spark-submit (see
 slurm/run_phase1_spark.slurm for the full launch sequence):
 
-    spark-submit --master spark://<host>:7077 --total-executor-cores 4 \\
+    spark-submit --master local[4] \\
         experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \\
         --config config/config.yaml
 """
@@ -34,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -69,6 +78,26 @@ METRIC_COLS = ["clean_acc", "adv_acc", "asr", "mean_linf", "max_linf", "throughp
 _WORKER_STATE: dict = {}
 
 
+def _claim_gpu(lock_dir: Path, num_gpus: int) -> int:
+    """
+    Atomically claim an unused GPU index for this process, via O_EXCL lock
+    files on a shared filesystem. Spark local mode gives every worker
+    process the same CUDA_VISIBLE_DEVICES (all GPUs visible to all
+    processes), so pinning has to happen this way instead of via env var.
+    """
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    for gpu_id in range(num_gpus):
+        lock_path = lock_dir / f"gpu-{gpu_id}.lock"
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            return gpu_id
+        except FileExistsError:
+            continue
+    raise RuntimeError(f"No free GPU lock in {lock_dir} (num_gpus={num_gpus}) — more worker processes than GPUs?")
+
+
 def _get_worker_state(
     cfg: dict, model_name: str, seed: int, n_repeats: int, subset_size: int,
 ) -> dict:
@@ -93,7 +122,14 @@ def _get_worker_state(
     from models.model_loader import load_eurosat_model
     from utils.datasets import get_eurosat_loaders, loader_to_numpy
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    if torch.cuda.is_available():
+        num_gpus = int(os.environ.get("PHASE1_GPU_COUNT", "1"))
+        lock_dir = Path(os.environ.get("PHASE1_GPU_LOCK_DIR", "/tmp/phase1_gpu_locks"))
+        gpu_id = _claim_gpu(lock_dir, num_gpus)
+        torch.cuda.set_device(gpu_id)
+        device = f"cuda:{gpu_id}"
+    else:
+        device = "cpu"
     torch.manual_seed(seed)
 
     ds_cfg = cfg["datasets"]["eurosat"]
