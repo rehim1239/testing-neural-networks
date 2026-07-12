@@ -13,26 +13,32 @@
 # ==============================================================================
 
 #SBATCH --job-name=phase1-fgsm-ifgsm-spark
-#SBATCH --partition=gpu                 # EDIT: confirm via `sinfo` — Stanage's GPU partition
+#SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
 #SBATCH --nodes=1
-#SBATCH --gres=gpu:2                    # EDIT: must match GPUS_PER_NODE below
+#SBATCH --gres=gpu:1                    # must match GPUS_PER_NODE below
 #SBATCH --cpus-per-task=16              # 8 cores per GPU
 #SBATCH --mem=64G                       # EuroSAT + a small ResNet18 don't need much
 #SBATCH --time=01:00:00                 # start conservative, raise once you know real runtime
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
-# #SBATCH --account=your-project-code   # EDIT: uncomment if Stanage requires it for GPU jobs
+
 
 set -euo pipefail
 
 # Must match --gres=gpu:N above.
-GPUS_PER_NODE=2
+GPUS_PER_NODE=1
 
 # ── Environment ───────────────────────────────────────────────────────────────
-module load Java/17.0.4              # Spark (JVM) needs a Java runtime
+# GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the
+# default/CPU partition does). Rather than depend on a module that may not
+# exist on whichever node type the job lands on, Java is installed straight
+# into the conda env instead:
+#     conda install -c conda-forge openjdk=17 -y
+# (run that once from a login node, inside the activated env, before submitting)
 module load Anaconda3/2024.02-1
 
 source activate adv-robustness        # EDIT: match the conda env name you created
+export JAVA_HOME="$(dirname "$(dirname "$(which java)")")"
 
 cd "$SLURM_SUBMIT_DIR"
 mkdir -p slurm/logs results/tables results/figures
