@@ -296,11 +296,13 @@ def main() -> None:
         f"({time.perf_counter()-t0:.1f}s)"
     )
 
-    fig_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "figures"
-    tables_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "tables"
-    tables_dir.mkdir(parents=True, exist_ok=True)
+    # Every attack gets its own results/<model>/<attack>/{tables,figures}/
+    # folder, so runs made across many (model, attack) combinations stay
+    # easy to browse and compare later.
+    results_root = REPO_ROOT / cfg["paths"]["results_dir"]
 
     all_rows: list[dict] = []
+    summary_frames: list[pd.DataFrame] = []
 
     # ── one sweep per selected attack ────────────────────────────────────────
     for attack_key in attacks_to_run:
@@ -311,6 +313,12 @@ def main() -> None:
         extra = f"  (max_iter={attack_cfg['max_iter']})" if "max_iter" in attack_cfg else ""
         log.info(f"Starting {spec['display']} ε sweep: {[round(e*255) for e in eps_values]}/255{extra}")
 
+        attack_dir  = results_root / model_name / attack_key
+        tables_dir  = attack_dir / "tables"
+        figures_dir = attack_dir / "figures"
+        tables_dir.mkdir(parents=True, exist_ok=True)
+        figures_dir.mkdir(parents=True, exist_ok=True)
+
         rows = run_sweep(
             attack_name=spec["display"],
             attack_cls=spec["cls"],
@@ -320,46 +328,46 @@ def main() -> None:
             subsets=subsets,
             clean_preds=clean_preds,
             batch_size=batch_size,
-            fig_dir=fig_dir,
-            prefix=f"phase1_{attack_key}_eurosat",
+            fig_dir=figures_dir,
+            prefix="phase1_eurosat",
         )
         for row in rows:
             row["attack"] = spec["display"]
         all_rows.extend(rows)
 
-    # ── save raw per-subset results CSV (one row per attack × ε × subset) ───
-    attack_tag = "_".join(attacks_to_run)
+        # ── raw per-subset results CSV (one row per ε × subset) ─────────────
+        raw_df = pd.DataFrame(rows)
+        raw_df.insert(1, "model",   model_name)
+        raw_df.insert(2, "dataset", "EuroSAT")
+        raw_df = raw_df[["attack", "model", "dataset"] +
+                         [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
 
-    raw_df = pd.DataFrame(all_rows)
-    raw_df.insert(1, "model",   model_name)
-    raw_df.insert(2, "dataset", "EuroSAT")
-    raw_df = raw_df[["attack", "model", "dataset"] +
-                     [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
+        raw_csv_path = tables_dir / "raw.csv"
+        raw_df.to_csv(raw_csv_path, index=False)
+        log.info(f"  Raw per-subset results ({len(raw_df)} rows) saved -> {raw_csv_path}")
 
-    raw_csv_path = tables_dir / f"phase1_{attack_tag}_eurosat_{model_name}_raw.csv"
-    raw_df.to_csv(raw_csv_path, index=False)
-    log.info(f"Raw per-subset results ({len(raw_df)} rows) saved -> {raw_csv_path}")
+        # ── aggregate the repeats per ε into mean / std / 95% CI ────────────
+        summary_df = summarise_metrics_by_group(
+            raw_df, group_cols=["attack", "eps", "eps_over_255"], metric_cols=METRIC_COLS,
+        )
+        summary_df.insert(1, "model",   model_name)
+        summary_df.insert(2, "dataset", "EuroSAT")
 
-    # ── aggregate the 30 repeats per (attack, ε) into mean / std / 95% CI ───
-    summary_df = summarise_metrics_by_group(
-        raw_df, group_cols=["attack", "eps", "eps_over_255"], metric_cols=METRIC_COLS,
-    )
-    summary_df.insert(1, "model",   model_name)
-    summary_df.insert(2, "dataset", "EuroSAT")
+        summary_csv_path = tables_dir / "summary.csv"
+        summary_df.to_csv(summary_csv_path, index=False)
+        log.info(f"  Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
 
-    summary_csv_path = tables_dir / f"phase1_{attack_tag}_eurosat_{model_name}_summary.csv"
-    summary_df.to_csv(summary_csv_path, index=False)
-    log.info(f"Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
-
-    # ── accuracy vs ε plots (mean ± 95% CI, one per attack) ─────────────────
-    for attack_name, df_attack in summary_df.groupby("attack"):
+        # ── accuracy vs ε plot (mean ± 95% CI) ───────────────────────────────
         plot_accuracy_vs_eps(
-            df=df_attack.sort_values("eps").reset_index(drop=True),
-            title=f"Phase 1 — {attack_name}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
-            save_path=fig_dir / f"phase1_{attack_name.lower().replace('-', '')}_accuracy_vs_eps_eurosat.png",
+            df=summary_df.sort_values("eps").reset_index(drop=True),
+            title=f"Phase 1 — {spec['display']}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
+            save_path=figures_dir / "accuracy_vs_eps.png",
         )
 
-    # ── summary table ────────────────────────────────────────────────────────
+        summary_frames.append(summary_df)
+
+    # ── console summary across every attack run in this invocation ──────────
+    summary_df = pd.concat(summary_frames, ignore_index=True)
     log.info("\n" + "=" * 60)
     log.info(f"SUMMARY (mean ± 95% CI over {n_repeats} repeats)")
     log.info("=" * 60)
