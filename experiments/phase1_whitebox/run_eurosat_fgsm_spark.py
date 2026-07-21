@@ -1,7 +1,7 @@
 """
 Phase 1 white-box — FGSM / I-FGSM on EuroSAT, parallelized across GPUs with PySpark.
 
-Same repeated sub-sampling protocol as run_eurosat_fgsm.py (Experimental
+Same repeated sub-sampling protocol as run_eurosat.py (Experimental
 Design §4.1): every (attack, ε, subset) cell — 2 attacks × 4 ε × n_repeats
 subsets, 240 cells at the default n_repeats=30 — is an independent unit of
 work, so each cell becomes one Spark task. This runs under Spark **local
@@ -25,7 +25,7 @@ routed to that process, so the 240 tasks pay full setup cost once per
 worker, not once per task.
 
 Outputs (raw per-subset CSV, aggregated mean±95% CI CSV, plots) are byte-
-for-byte comparable in shape to run_eurosat_fgsm.py's — same file names,
+for-byte comparable in shape to run_eurosat.py's — same file names,
 same columns — just computed in parallel.
 
 Usage

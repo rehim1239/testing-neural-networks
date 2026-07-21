@@ -3,7 +3,7 @@
 # Fine-tune an ImageNet-pretrained backbone on EuroSAT.
 #
 # Produces models/checkpoints/<model>_eurosat.pt, required before running
-# experiments/phase1_whitebox/run_eurosat_fgsm.py (or the spark variant).
+# experiments/phase1_whitebox/run_eurosat.py (or the spark variant).
 #
 # EDIT everything marked EDIT below to match your cluster (partition name,
 # conda env name, and MODEL if you want a backbone other than resnet18).

@@ -1,5 +1,8 @@
 """
-Phase 1 white-box — FGSM and I-FGSM (BIM) on EuroSAT.
+Phase 1 white-box — FGSM, I-FGSM (BIM) and PGD on EuroSAT.
+
+Main entry point for Phase 1 white-box attacks; pass --attacks to choose
+which one(s) to run.
 
 Requires a fine-tuned checkpoint produced by finetune_eurosat.py
 (models/checkpoints/<model>_eurosat.pt).
@@ -13,8 +16,9 @@ interval computed from those repeats (utils/stats.py).
 
 Usage
 -----
-    python experiments/phase1_whitebox/run_eurosat_fgsm.py
-    python experiments/phase1_whitebox/run_eurosat_fgsm.py --num_samples 2000 --batch_size 64
+    python experiments/phase1_whitebox/run_eurosat.py
+    python experiments/phase1_whitebox/run_eurosat.py --attacks pgd
+    python experiments/phase1_whitebox/run_eurosat.py --attacks fgsm,ifgsm,pgd --num_samples 2000 --batch_size 64
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from attacks.white_box.fgsm import FGSMAttack, build_art_classifier
 from attacks.white_box.ifgsm import IFGSMAttack
+from attacks.white_box.pgd import PGDAttack
 from models.model_loader import load_eurosat_model
 from utils.datasets import get_eurosat_loaders, loader_to_numpy
 from utils.metrics import summarise_attack
@@ -53,6 +58,35 @@ log = logging.getLogger("phase1_eurosat")
 
 # Metrics aggregated over the 30 repeats into mean / std / 95% CI.
 METRIC_COLS = ["clean_acc", "adv_acc", "asr", "mean_linf", "max_linf", "throughput_img_s"]
+
+# Every attack this runner knows how to sweep, keyed by the --attacks / config
+# phase1.attacks name. "cfg_key" points at the matching attacks.<key> block in
+# config.yaml (eps_values + any attack-specific hyperparameters); "kwargs_fn"
+# picks the extra constructor kwargs (beyond classifier/eps/batch_size) out of
+# that block.
+ATTACK_REGISTRY: dict[str, dict] = {
+    "fgsm": {
+        "display":   "FGSM",
+        "cfg_key":   "fgsm",
+        "cls":       FGSMAttack,
+        "kwargs_fn": lambda attack_cfg: {},
+    },
+    "ifgsm": {
+        "display":   "I-FGSM",
+        "cfg_key":   "ifgsm",
+        "cls":       IFGSMAttack,
+        "kwargs_fn": lambda attack_cfg: {"max_iter": attack_cfg["max_iter"]},
+    },
+    "pgd": {
+        "display":   "PGD",
+        "cfg_key":   "pgd",
+        "cls":       PGDAttack,
+        "kwargs_fn": lambda attack_cfg: {
+            "max_iter": attack_cfg["max_iter"],
+            "eps_step": attack_cfg.get("eps_step"),
+        },
+    },
+}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -157,8 +191,13 @@ def run_sweep(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Phase 1 — FGSM + I-FGSM on EuroSAT")
+    p = argparse.ArgumentParser(description="Phase 1 white-box — FGSM / I-FGSM / PGD on EuroSAT")
     p.add_argument("--config",      type=str, default=str(REPO_ROOT / "config" / "config.yaml"))
+    p.add_argument(
+        "--attacks", type=str, default=None,
+        help=f"Comma-separated attacks to run, from {list(ATTACK_REGISTRY)} "
+             "(default: config phase1.attacks)",
+    )
     p.add_argument("--model",       type=str, default=None, help="Override config phase1.model")
     p.add_argument("--num_samples", type=int, default=None, help="Override config num_samples (None = full test split pool)")
     p.add_argument("--n_repeats",   type=int, default=None, help="Override config phase1.n_repeats (number of subsets per cell)")
@@ -180,11 +219,20 @@ def main() -> None:
     batch_size  = args.batch_size  if args.batch_size  is not None else p1_cfg["batch_size"]
     device      = resolve_device(args.device if args.device is not None else p1_cfg["device"])
 
+    attacks_to_run = (
+        [a.strip().lower() for a in args.attacks.split(",")]
+        if args.attacks is not None else list(p1_cfg["attacks"])
+    )
+    unknown = [a for a in attacks_to_run if a not in ATTACK_REGISTRY]
+    if unknown:
+        raise ValueError(f"Unknown attack(s) {unknown}; choose from {list(ATTACK_REGISTRY)}")
+
     seed = cfg["seed"]
     set_seed(seed)
 
+    attack_displays = [ATTACK_REGISTRY[a]["display"] for a in attacks_to_run]
     log.info("=" * 60)
-    log.info(f"Phase 1 White-box — FGSM + I-FGSM × {model_name} × EuroSAT")
+    log.info(f"Phase 1 White-box — {' + '.join(attack_displays)} × {model_name} × EuroSAT")
     log.info(f"  device:        {device}")
     log.info(f"  eval pool:     {num_samples or 'full held-out test split'}")
     log.info(f"  n_repeats:     {n_repeats}")
@@ -254,54 +302,41 @@ def main() -> None:
 
     all_rows: list[dict] = []
 
-    # ── FGSM sweep ────────────────────────────────────────────────────────────
-    fgsm_eps = cfg["attacks"]["fgsm"]["eps_values"]
-    log.info(f"Starting FGSM ε sweep: {[round(e*255) for e in fgsm_eps]}/255")
-    fgsm_rows = run_sweep(
-        attack_name="FGSM",
-        attack_cls=FGSMAttack,
-        attack_kwargs_fn=lambda: {},
-        eps_values=fgsm_eps,
-        classifier=classifier,
-        subsets=subsets,
-        clean_preds=clean_preds,
-        batch_size=batch_size,
-        fig_dir=fig_dir,
-        prefix="phase1_fgsm_eurosat",
-    )
-    for row in fgsm_rows:
-        row["attack"] = "FGSM"
-    all_rows.extend(fgsm_rows)
+    # ── one sweep per selected attack ────────────────────────────────────────
+    for attack_key in attacks_to_run:
+        spec = ATTACK_REGISTRY[attack_key]
+        attack_cfg = cfg["attacks"][spec["cfg_key"]]
+        eps_values = attack_cfg["eps_values"]
 
-    # ── I-FGSM sweep ──────────────────────────────────────────────────────────
-    ifgsm_cfg = cfg["attacks"]["ifgsm"]
-    ifgsm_eps = ifgsm_cfg["eps_values"]
-    max_iter  = ifgsm_cfg["max_iter"]
-    log.info(f"Starting I-FGSM ε sweep: {[round(e*255) for e in ifgsm_eps]}/255  (max_iter={max_iter})")
-    ifgsm_rows = run_sweep(
-        attack_name="I-FGSM",
-        attack_cls=IFGSMAttack,
-        attack_kwargs_fn=lambda: {"max_iter": max_iter},
-        eps_values=ifgsm_eps,
-        classifier=classifier,
-        subsets=subsets,
-        clean_preds=clean_preds,
-        batch_size=batch_size,
-        fig_dir=fig_dir,
-        prefix="phase1_ifgsm_eurosat",
-    )
-    for row in ifgsm_rows:
-        row["attack"] = "I-FGSM"
-    all_rows.extend(ifgsm_rows)
+        extra = f"  (max_iter={attack_cfg['max_iter']})" if "max_iter" in attack_cfg else ""
+        log.info(f"Starting {spec['display']} ε sweep: {[round(e*255) for e in eps_values]}/255{extra}")
+
+        rows = run_sweep(
+            attack_name=spec["display"],
+            attack_cls=spec["cls"],
+            attack_kwargs_fn=lambda attack_cfg=attack_cfg, spec=spec: spec["kwargs_fn"](attack_cfg),
+            eps_values=eps_values,
+            classifier=classifier,
+            subsets=subsets,
+            clean_preds=clean_preds,
+            batch_size=batch_size,
+            fig_dir=fig_dir,
+            prefix=f"phase1_{attack_key}_eurosat",
+        )
+        for row in rows:
+            row["attack"] = spec["display"]
+        all_rows.extend(rows)
 
     # ── save raw per-subset results CSV (one row per attack × ε × subset) ───
+    attack_tag = "_".join(attacks_to_run)
+
     raw_df = pd.DataFrame(all_rows)
     raw_df.insert(1, "model",   model_name)
     raw_df.insert(2, "dataset", "EuroSAT")
     raw_df = raw_df[["attack", "model", "dataset"] +
                      [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
 
-    raw_csv_path = tables_dir / f"phase1_fgsm_ifgsm_eurosat_{model_name}_raw.csv"
+    raw_csv_path = tables_dir / f"phase1_{attack_tag}_eurosat_{model_name}_raw.csv"
     raw_df.to_csv(raw_csv_path, index=False)
     log.info(f"Raw per-subset results ({len(raw_df)} rows) saved -> {raw_csv_path}")
 
@@ -312,7 +347,7 @@ def main() -> None:
     summary_df.insert(1, "model",   model_name)
     summary_df.insert(2, "dataset", "EuroSAT")
 
-    summary_csv_path = tables_dir / f"phase1_fgsm_ifgsm_eurosat_{model_name}_summary.csv"
+    summary_csv_path = tables_dir / f"phase1_{attack_tag}_eurosat_{model_name}_summary.csv"
     summary_df.to_csv(summary_csv_path, index=False)
     log.info(f"Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
 
@@ -340,7 +375,7 @@ def main() -> None:
     })
     print(display_df.to_string(index=False, float_format="{:.4f}".format))
     log.info("=" * 60)
-    log.info("Phase 1 EuroSAT (FGSM + I-FGSM) complete.")
+    log.info(f"Phase 1 EuroSAT ({' + '.join(attack_displays)}) complete.")
 
 
 if __name__ == "__main__":
