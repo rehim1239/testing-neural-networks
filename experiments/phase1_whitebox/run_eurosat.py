@@ -233,6 +233,15 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--subset_size", type=int, default=None, help="Override config phase1.subset_size (images per subset)")
     p.add_argument("--batch_size",  type=int, default=None, help="Override config batch_size")
     p.add_argument("--device",      type=str, default=None, help="Override config device (cuda / cpu / auto)")
+    p.add_argument(
+        "--cw_max_iter", type=int, default=None,
+        help="Override config attacks.cw.max_iter (C&W optimisation steps per binary-search step)",
+    )
+    p.add_argument(
+        "--cw_binary_search_steps", type=int, default=None,
+        help="Override config attacks.cw.binary_search_steps "
+             "(total per-batch iters = this * cw_max_iter — the main C&W cost knob)",
+    )
     return p.parse_args()
 
 
@@ -337,6 +346,11 @@ def main() -> None:
     for attack_key in attacks_to_run:
         spec = ATTACK_REGISTRY[attack_key]
         attack_cfg = cfg["attacks"][spec["cfg_key"]]
+        if attack_key == "cw":
+            if args.cw_max_iter is not None:
+                attack_cfg = {**attack_cfg, "max_iter": args.cw_max_iter}
+            if args.cw_binary_search_steps is not None:
+                attack_cfg = {**attack_cfg, "binary_search_steps": args.cw_binary_search_steps}
         # C&W has no eps budget, so its config block carries no eps_values;
         # fall back to a single unbounded-L2 cell (eps=0.0 is just a label —
         # mean_linf/max_linf in the results report the perturbation C&W
