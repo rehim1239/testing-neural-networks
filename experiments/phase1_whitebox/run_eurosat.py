@@ -1,5 +1,5 @@
 """
-Phase 1 white-box — FGSM, I-FGSM (BIM) and PGD on EuroSAT.
+Phase 1 white-box — FGSM, I-FGSM (BIM), PGD and C&W (L2) on EuroSAT.
 
 Main entry point for Phase 1 white-box attacks; pass --attacks to choose
 which one(s) to run.
@@ -12,13 +12,16 @@ for each (attack, ε) cell, the attack is measured on `n_repeats` (default
 30) independent `subset_size`-image subsets of the EuroSAT test partition,
 drawn with seeds derived from the master seed and reused across every cell.
 Each headline metric is then reported as a mean with a 95% confidence
-interval computed from those repeats (utils/stats.py).
+interval computed from those repeats (utils/stats.py). C&W has no eps
+budget, so it runs as a single unbounded-L2 cell rather than an ε sweep —
+see the eps_values fallback in main().
 
 Usage
 -----
     python experiments/phase1_whitebox/run_eurosat.py
     python experiments/phase1_whitebox/run_eurosat.py --attacks pgd
     python experiments/phase1_whitebox/run_eurosat.py --attacks fgsm,ifgsm,pgd --num_samples 2000 --batch_size 64
+    python experiments/phase1_whitebox/run_eurosat.py --attacks cw
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
+from attacks.white_box.cw import CWL2Attack
 from attacks.white_box.fgsm import FGSMAttack, build_art_classifier
 from attacks.white_box.ifgsm import IFGSMAttack
 from attacks.white_box.pgd import PGDAttack
@@ -84,6 +88,20 @@ ATTACK_REGISTRY: dict[str, dict] = {
         "kwargs_fn": lambda attack_cfg: {
             "max_iter": attack_cfg["max_iter"],
             "eps_step": attack_cfg.get("eps_step"),
+        },
+    },
+    "cw": {
+        "display":   "C&W (L2)",
+        "cfg_key":   "cw",
+        "cls":       CWL2Attack,
+        # C&W has no eps budget (it minimises perturbation directly), so its
+        # config block carries no eps_values — see the eps_values fallback in
+        # main() below, which runs it as a single unbounded-L2 cell instead
+        # of an eps sweep.
+        "kwargs_fn": lambda attack_cfg: {
+            "confidence":   attack_cfg.get("confidence", 0.0),
+            "max_iter":     attack_cfg["max_iter"],
+            "learning_rate": attack_cfg["learning_rate"],
         },
     },
 }
@@ -191,7 +209,7 @@ def run_sweep(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Phase 1 white-box — FGSM / I-FGSM / PGD on EuroSAT")
+    p = argparse.ArgumentParser(description="Phase 1 white-box — FGSM / I-FGSM / PGD / C&W on EuroSAT")
     p.add_argument("--config",      type=str, default=str(REPO_ROOT / "config" / "config.yaml"))
     p.add_argument(
         "--attacks", type=str, default=None,
@@ -308,7 +326,11 @@ def main() -> None:
     for attack_key in attacks_to_run:
         spec = ATTACK_REGISTRY[attack_key]
         attack_cfg = cfg["attacks"][spec["cfg_key"]]
-        eps_values = attack_cfg["eps_values"]
+        # C&W has no eps budget, so its config block carries no eps_values;
+        # fall back to a single unbounded-L2 cell (eps=0.0 is just a label —
+        # mean_linf/max_linf in the results report the perturbation C&W
+        # actually found, unconstrained by any eps).
+        eps_values = attack_cfg.get("eps_values", [0.0])
 
         extra = f"  (max_iter={attack_cfg['max_iter']})" if "max_iter" in attack_cfg else ""
         log.info(f"Starting {spec['display']} ε sweep: {[round(e*255) for e in eps_values]}/255{extra}")
