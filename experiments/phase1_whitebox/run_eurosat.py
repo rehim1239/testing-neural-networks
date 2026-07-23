@@ -102,6 +102,11 @@ ATTACK_REGISTRY: dict[str, dict] = {
             "confidence":   attack_cfg.get("confidence", 0.0),
             "max_iter":     attack_cfg["max_iter"],
             "learning_rate": attack_cfg["learning_rate"],
+            # Dominant cost driver: each binary-search step reruns max_iter
+            # optimisation steps, so total per-batch iters = binary_search_steps
+            # * max_iter. Override in config.yaml to trade accuracy for speed.
+            "binary_search_steps": attack_cfg.get("binary_search_steps", 9),
+            "initial_const":       attack_cfg.get("initial_const", 0.01),
         },
     },
 }
@@ -181,6 +186,12 @@ def run_sweep(
             row["subset_idx"] = subset_idx
             row["subset_seed"] = subset["seed"]
             rows.append(row)
+
+            log.info(
+                f"    subset {subset_idx + 1}/{len(subsets)}: "
+                f"adv_acc={row['adv_acc']*100:.2f}%  asr={row['asr']*100:.2f}%  "
+                f"({elapsed:.1f}s, {elapsed / max(len(x_sub), 1):.3f}s/img)"
+            )
 
             if subset_idx == 0:
                 plot_adversarial_examples(
