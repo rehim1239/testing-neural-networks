@@ -102,17 +102,51 @@ def _claim_gpu(lock_dir: Path, num_gpus: int) -> int:
     files on a shared filesystem. Spark local mode gives every worker
     process the same CUDA_VISIBLE_DEVICES (all GPUs visible to all
     processes), so pinning has to happen this way instead of via env var.
+
+    `spark.python.worker.reuse=true` is not a hard guarantee — a long-
+    running task (C&W subsets can take 30+ minutes) can outlast Spark's
+    local-mode worker pool, which then spawns a fresh worker process for
+    the next task instead of reusing the one already holding a lock. Two
+    defences against that:
+      1. With a single GPU there's nothing to coordinate — every worker,
+         reused or not, must use GPU 0, so skip locking entirely.
+      2. With multiple GPUs, a lock whose owner process has since died
+         (crashed, recycled, ...) is stale and reclaimed instead of
+         permanently blocking that GPU for the rest of the job.
     """
+    if num_gpus <= 1:
+        return 0
+
     lock_dir.mkdir(parents=True, exist_ok=True)
+    my_pid = os.getpid()
     for gpu_id in range(num_gpus):
         lock_path = lock_dir / f"gpu-{gpu_id}.lock"
         try:
             fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.write(fd, str(os.getpid()).encode())
+            os.write(fd, str(my_pid).encode())
             os.close(fd)
             return gpu_id
         except FileExistsError:
-            continue
+            pass  # fall through to staleness check below
+
+        try:
+            owner_pid = int(lock_path.read_text().strip())
+            os.kill(owner_pid, 0)  # no-op signal — raises if the PID is dead
+            continue  # owner still alive, genuinely in use
+        except (ValueError, FileNotFoundError):
+            pass  # unreadable/vanished — treat as stale
+        except OSError:
+            pass  # owner PID no longer exists — stale lock, reclaim below
+
+        try:
+            lock_path.unlink()
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(my_pid).encode())
+            os.close(fd)
+            return gpu_id
+        except FileExistsError:
+            continue  # another process reclaimed it first — try the next GPU
+
     raise RuntimeError(f"No free GPU lock in {lock_dir} (num_gpus={num_gpus}) — more worker processes than GPUs?")
 
 
