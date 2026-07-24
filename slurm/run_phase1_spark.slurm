@@ -29,7 +29,7 @@
 #SBATCH --gres=gpu:1                    # must match GPUS_PER_NODE below
 #SBATCH --cpus-per-task=16              # 8 cores per GPU
 #SBATCH --mem=64G                       # EuroSAT + a small ResNet18 don't need much
-#SBATCH --time=04:00:00                 # C&W is much slower than FGSM/I-FGSM; raise/lower once you know real runtime
+#SBATCH --time=00:30:00                 # quick 1-repeat smoke test below; raise to ~4h for the full 30-repeat run
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 
@@ -42,6 +42,18 @@ GPUS_PER_NODE=1
 # EDIT: which attacks this run covers — comma-separated, from fgsm/ifgsm/cw.
 # Use "cw" alone for an isolated C&W timing/speedup comparison.
 ATTACKS="cw"
+
+# EDIT: protocol size for this run. Defaults below match the Colab smoke
+# test (n_repeats=1, subset_size=1000, batch_size=128, cw_max_iter=10,
+# cw_binary_search_steps=2) so the wall-clock this job logs is directly
+# comparable to your Colab s/img numbers. Once you've confirmed the speedup,
+# bump N_REPEATS=30 and the cw_* values back to the config.yaml defaults
+# (9 / 100) for the real full-protocol run.
+N_REPEATS=1
+SUBSET_SIZE=1000
+BATCH_SIZE=128
+CW_MAX_ITER=10
+CW_BINARY_SEARCH_STEPS=2
 
 # ── Environment ───────────────────────────────────────────────────────────────
 # GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the
@@ -98,4 +110,9 @@ spark-submit \
     --conf spark.local.dir="$SPARK_LOCAL_DIR" \
     experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \
     --config config/config.yaml \
-    --attacks "$ATTACKS"
+    --attacks "$ATTACKS" \
+    --n_repeats "$N_REPEATS" \
+    --subset_size "$SUBSET_SIZE" \
+    --batch_size "$BATCH_SIZE" \
+    --cw_max_iter "$CW_MAX_ITER" \
+    --cw_binary_search_steps "$CW_BINARY_SEARCH_STEPS"
