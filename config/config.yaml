@@ -87,10 +87,13 @@ attacks:
     # budget (see attacks/white_box/jsma.py). Recomputes a full Jacobian and
     # re-ranks the remaining search space every iteration, so it scales far
     # worse with image size than FGSM/PGD/C&W — expect it to be the slowest
-    # attack here on EuroSAT's 64x64 images. Start with a small subset_size
-    # to get a real timing baseline before scaling up, same as C&W.
+    # attack here on EuroSAT's 64x64 images.
     theta: 0.1     # per-pixel perturbation size added/subtracted each step
-    gamma: 1.0     # max fraction of pixels the attack may touch (1.0 = unconstrained)
+    # gamma=1.0 (unconstrained) risks up to ~nb_features/2 iterations for a
+    # hard image (~6,144 on EuroSAT's 64x64x3). Validated on Colab at
+    # subset_size=1000: gamma=0.1 already gives 98.84% ASR at 0.560s/img —
+    # near-ceiling success at a fraction of the cost, so it's the default.
+    gamma: 0.1     # max fraction of pixels the attack may touch
     batch_size: 32
 
 # ----- EuroSAT fine-tuning recipe ----------------------------

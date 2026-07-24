@@ -31,10 +31,22 @@ def make_repeated_subsets(
     subset_size: int = 1000,
     n_repeats: int = 30,
     master_seed: int = 42,
+    offset: int = 0,
 ) -> list[dict]:
     """
     Draw `n_repeats` independent random subsets of `subset_size` images
     (sampled without replacement within a subset) from (x, y).
+
+    `offset` draws subsets `[offset : offset + n_repeats]` of the canonical
+    sequence instead of `[0 : n_repeats]` — `np.random.default_rng(seed)
+    .integers()` is prefix-stable, so `derive_subset_seeds(seed, k)`'s first
+    m seeds equal `derive_subset_seeds(seed, m)` for any k >= m. That lets a
+    long run be split into several smaller ones (e.g. three `n_repeats=10`
+    runs at offset 0/10/20) that together draw the exact same 30 subsets,
+    in the same order, as one `n_repeats=30` run would — useful for
+    splitting a multi-hour sweep across several shorter Colab sessions
+    without losing the "same subsets reused across every cell" guarantee
+    this protocol depends on. See run_eurosat.py's --repeat_offset.
 
     Returns a list of `n_repeats` dicts, each:
         {"seed": int, "indices": np.ndarray, "x": np.ndarray, "y": np.ndarray}
@@ -45,8 +57,10 @@ def make_repeated_subsets(
             f"subset_size ({subset_size}) exceeds the evaluation pool ({n_total})"
         )
 
+    seeds = derive_subset_seeds(master_seed, offset + n_repeats)[offset:]
+
     subsets = []
-    for seed in derive_subset_seeds(master_seed, n_repeats):
+    for seed in seeds:
         rng = np.random.default_rng(seed)
         indices = rng.choice(n_total, size=subset_size, replace=False)
         subsets.append({

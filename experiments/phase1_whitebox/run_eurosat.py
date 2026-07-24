@@ -165,6 +165,7 @@ def run_sweep(
     batch_size: int,
     fig_dir: Path,
     prefix: str,
+    raw_csv_path: Path,
 ) -> list[dict]:
     """
     Sweep one attack across ε values. For each ε, run the attack on every
@@ -172,7 +173,17 @@ def run_sweep(
     (ε, subset) — i.e. `len(eps_values) * len(subsets)` rows.
 
     A single illustrative example grid is saved per ε, from the first subset.
+
+    Each row is also appended to `raw_csv_path` immediately after it's
+    computed (not just returned/written at the end), so a crash, kill, or
+    disconnect partway through a long sweep — e.g. Colab's idle timeout on a
+    multi-hour JSMA/C&W run — only costs the unfinished repeats, not
+    everything computed so far. main() still does a final clean overwrite of
+    the same path once the whole sweep finishes normally.
     """
+    raw_csv_path.parent.mkdir(parents=True, exist_ok=True)
+    raw_csv_path.unlink(missing_ok=True)  # start this sweep with a clean file
+
     rows: list[dict] = []
     for eps in eps_values:
         eps_label = f"{round(eps*255)}/255"
@@ -201,9 +212,14 @@ def run_sweep(
                 x_adv=x_adv,
                 elapsed_sec=elapsed,
             )
+            row["attack"] = attack_name
             row["subset_idx"] = subset_idx
             row["subset_seed"] = subset["seed"]
             rows.append(row)
+
+            pd.DataFrame([row]).to_csv(
+                raw_csv_path, mode="a", header=not raw_csv_path.exists(), index=False,
+            )
 
             log.info(
                 f"    subset {subset_idx + 1}/{len(subsets)}: "
@@ -248,6 +264,14 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--model",       type=str, default=None, help="Override config phase1.model")
     p.add_argument("--num_samples", type=int, default=None, help="Override config num_samples (None = full test split pool)")
     p.add_argument("--n_repeats",   type=int, default=None, help="Override config phase1.n_repeats (number of subsets per cell)")
+    p.add_argument(
+        "--repeat_offset", type=int, default=0,
+        help="Skip this many subsets from the start of the canonical sequence before drawing "
+             "--n_repeats more (same master seed) — e.g. three runs with --n_repeats 10 at "
+             "--repeat_offset 0/10/20 together draw the same 30 subsets one --n_repeats 30 run "
+             "would, split across shorter sessions. Non-zero offsets write to "
+             "raw_repeatsNN-MM.csv instead of raw.csv so shards don't overwrite each other.",
+    )
     p.add_argument("--subset_size", type=int, default=None, help="Override config phase1.subset_size (images per subset)")
     p.add_argument("--batch_size",  type=int, default=None, help="Override config batch_size")
     p.add_argument("--device",      type=str, default=None, help="Override config device (cuda / cpu / auto)")
@@ -329,8 +353,13 @@ def main() -> None:
     #    and ε so the repeats are paired (design §4.1) ───────────────────────
     subsets = make_repeated_subsets(
         x_pool, y_pool, subset_size=subset_size, n_repeats=n_repeats, master_seed=seed,
+        offset=args.repeat_offset,
     )
-    log.info(f"  Drew {len(subsets)} subsets of {subset_size} images (seeds derived from master seed {seed})")
+    offset_label = f", offset {args.repeat_offset}" if args.repeat_offset else ""
+    log.info(
+        f"  Drew {len(subsets)} subsets of {subset_size} images "
+        f"(seeds derived from master seed {seed}{offset_label})"
+    )
 
     # ── load fine-tuned model ────────────────────────────────────────────────
     log.info(f"Loading fine-tuned {model_name} (EuroSAT) …")
@@ -399,6 +428,23 @@ def main() -> None:
         tables_dir.mkdir(parents=True, exist_ok=True)
         figures_dir.mkdir(parents=True, exist_ok=True)
 
+        # Non-zero --repeat_offset means this invocation only covers a slice
+        # of the full protocol (see make_repeated_subsets) — tag the outputs
+        # with that range so a shard run never overwrites another shard's or
+        # the full run's raw.csv/summary.csv. Merge shard raw_*.csv files
+        # with pandas.concat and re-run summarise_metrics_by_group over the
+        # combined frame to get the real full-n_repeats summary.
+        shard_tag = (
+            f"_repeats{args.repeat_offset:02d}-{args.repeat_offset + n_repeats - 1:02d}"
+            if args.repeat_offset else ""
+        )
+        if shard_tag:
+            log.info(
+                f"  --repeat_offset {args.repeat_offset} set: this is a PARTIAL shard "
+                f"({n_repeats}/{p1_cfg['n_repeats']} repeats) — outputs tagged '{shard_tag}', "
+                "merge all shards before treating the CI as final."
+            )
+
         rows = run_sweep(
             attack_name=spec["display"],
             attack_cls=spec["cls"],
@@ -410,9 +456,8 @@ def main() -> None:
             batch_size=batch_size,
             fig_dir=figures_dir,
             prefix="phase1_eurosat",
+            raw_csv_path=tables_dir / f"raw{shard_tag}.csv",
         )
-        for row in rows:
-            row["attack"] = spec["display"]
         all_rows.extend(rows)
 
         # ── raw per-subset results CSV (one row per ε × subset) ─────────────
@@ -422,7 +467,7 @@ def main() -> None:
         raw_df = raw_df[["attack", "model", "dataset"] +
                          [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
 
-        raw_csv_path = tables_dir / "raw.csv"
+        raw_csv_path = tables_dir / f"raw{shard_tag}.csv"
         raw_df.to_csv(raw_csv_path, index=False)
         log.info(f"  Raw per-subset results ({len(raw_df)} rows) saved -> {raw_csv_path}")
 
@@ -433,7 +478,7 @@ def main() -> None:
         summary_df.insert(1, "model",   model_name)
         summary_df.insert(2, "dataset", "EuroSAT")
 
-        summary_csv_path = tables_dir / "summary.csv"
+        summary_csv_path = tables_dir / f"summary{shard_tag}.csv"
         summary_df.to_csv(summary_csv_path, index=False)
         log.info(f"  Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
 
@@ -441,7 +486,7 @@ def main() -> None:
         plot_accuracy_vs_eps(
             df=summary_df.sort_values("eps").reset_index(drop=True),
             title=f"Phase 1 — {spec['display']}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
-            save_path=figures_dir / "accuracy_vs_eps.png",
+            save_path=figures_dir / f"accuracy_vs_eps{shard_tag}.png",
         )
 
         summary_frames.append(summary_df)
