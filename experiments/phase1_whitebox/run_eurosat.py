@@ -1,5 +1,5 @@
 """
-Phase 1 white-box — FGSM, I-FGSM (BIM), PGD and C&W (L2) on EuroSAT.
+Phase 1 white-box — FGSM, I-FGSM (BIM), PGD, C&W (L2) and JSMA on EuroSAT.
 
 Main entry point for Phase 1 white-box attacks; pass --attacks to choose
 which one(s) to run.
@@ -12,9 +12,9 @@ for each (attack, ε) cell, the attack is measured on `n_repeats` (default
 30) independent `subset_size`-image subsets of the EuroSAT test partition,
 drawn with seeds derived from the master seed and reused across every cell.
 Each headline metric is then reported as a mean with a 95% confidence
-interval computed from those repeats (utils/stats.py). C&W has no eps
-budget, so it runs as a single unbounded-L2 cell rather than an ε sweep —
-see the eps_values fallback in main().
+interval computed from those repeats (utils/stats.py). C&W and JSMA have no
+eps budget, so each runs as a single cell rather than an ε sweep — see the
+eps_values fallback in main().
 
 Usage
 -----
@@ -22,6 +22,7 @@ Usage
     python experiments/phase1_whitebox/run_eurosat.py --attacks pgd
     python experiments/phase1_whitebox/run_eurosat.py --attacks fgsm,ifgsm,pgd --num_samples 2000 --batch_size 64
     python experiments/phase1_whitebox/run_eurosat.py --attacks cw
+    python experiments/phase1_whitebox/run_eurosat.py --attacks jsma
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from attacks.white_box.cw import CWL2Attack
 from attacks.white_box.fgsm import FGSMAttack, build_art_classifier
 from attacks.white_box.ifgsm import IFGSMAttack
+from attacks.white_box.jsma import JSMAAttack
 from attacks.white_box.pgd import PGDAttack
 from models.model_loader import load_eurosat_model
 from utils.datasets import get_eurosat_loaders, loader_to_numpy
@@ -111,6 +113,18 @@ ATTACK_REGISTRY: dict[str, dict] = {
             # * max_iter. Override in config.yaml to trade accuracy for speed.
             "binary_search_steps": attack_cfg.get("binary_search_steps", 9),
             "initial_const":       attack_cfg.get("initial_const", 0.01),
+        },
+    },
+    "jsma": {
+        "display":   "JSMA",
+        "cfg_key":   "jsma",
+        "cls":       JSMAAttack,
+        # JSMA has no eps budget either (L0-style pixel budget via theta/
+        # gamma instead), so like C&W its config block carries no
+        # eps_values — same fallback in main() applies.
+        "kwargs_fn": lambda attack_cfg: {
+            "theta": attack_cfg.get("theta", 0.1),
+            "gamma": attack_cfg.get("gamma", 1.0),
         },
     },
 }
@@ -224,7 +238,7 @@ def run_sweep(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Phase 1 white-box — FGSM / I-FGSM / PGD / C&W on EuroSAT")
+    p = argparse.ArgumentParser(description="Phase 1 white-box — FGSM / I-FGSM / PGD / C&W / JSMA on EuroSAT")
     p.add_argument("--config",      type=str, default=str(REPO_ROOT / "config" / "config.yaml"))
     p.add_argument(
         "--attacks", type=str, default=None,
@@ -245,6 +259,15 @@ def parse_args() -> argparse.Namespace:
         "--cw_binary_search_steps", type=int, default=None,
         help="Override config attacks.cw.binary_search_steps "
              "(total per-batch iters = this * cw_max_iter — the main C&W cost knob)",
+    )
+    p.add_argument(
+        "--jsma_theta", type=float, default=None,
+        help="Override config attacks.jsma.theta (per-pixel perturbation size per step)",
+    )
+    p.add_argument(
+        "--jsma_gamma", type=float, default=None,
+        help="Override config attacks.jsma.gamma (max fraction of pixels JSMA may touch — "
+             "lower it for a faster, more L0-constrained attack)",
     )
     return p.parse_args()
 
@@ -355,10 +378,16 @@ def main() -> None:
                 attack_cfg = {**attack_cfg, "max_iter": args.cw_max_iter}
             if args.cw_binary_search_steps is not None:
                 attack_cfg = {**attack_cfg, "binary_search_steps": args.cw_binary_search_steps}
-        # C&W has no eps budget, so its config block carries no eps_values;
-        # fall back to a single unbounded-L2 cell (eps=0.0 is just a label —
-        # mean_linf/max_linf in the results report the perturbation C&W
-        # actually found, unconstrained by any eps).
+        if attack_key == "jsma":
+            if args.jsma_theta is not None:
+                attack_cfg = {**attack_cfg, "theta": args.jsma_theta}
+            if args.jsma_gamma is not None:
+                attack_cfg = {**attack_cfg, "gamma": args.jsma_gamma}
+        # C&W/JSMA have no eps budget, so their config blocks carry no
+        # eps_values; fall back to a single unbounded cell (eps=0.0 is just
+        # a label — mean_linf/max_linf/mean_l2/max_l2 in the results report
+        # whatever perturbation the attack actually found, unconstrained by
+        # any eps).
         eps_values = attack_cfg.get("eps_values", [0.0])
 
         extra = f"  (max_iter={attack_cfg['max_iter']})" if "max_iter" in attack_cfg else ""

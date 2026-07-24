@@ -82,6 +82,17 @@ attacks:
     targeted:   false
     batch_size: 128
 
+  jsma:
+    # Jacobian-based Saliency Map Attack (Papernot et al.) — L0-style, no eps
+    # budget (see attacks/white_box/jsma.py). Recomputes a full Jacobian and
+    # re-ranks the remaining search space every iteration, so it scales far
+    # worse with image size than FGSM/PGD/C&W — expect it to be the slowest
+    # attack here on EuroSAT's 64x64 images. Start with a small subset_size
+    # to get a real timing baseline before scaling up, same as C&W.
+    theta: 0.1     # per-pixel perturbation size added/subtracted each step
+    gamma: 1.0     # max fraction of pixels the attack may touch (1.0 = unconstrained)
+    batch_size: 32
+
 # ----- EuroSAT fine-tuning recipe ----------------------------
 # One shared recipe across all three backbones (design §3.1) — same optimiser,
 # LR schedule, augmentation and epoch count for every model.
