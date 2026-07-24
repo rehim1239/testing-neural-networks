@@ -1,0 +1,2 @@
+attack,model,dataset,eps,eps_over_255,clean_acc,adv_acc,asr,mean_linf,max_linf,mean_l2,max_l2,n_samples,elapsed_sec,throughput_img_s,subset_idx,subset_seed,executor_device
+C&W,resnet18,EuroSAT,0.0,0,0.956,0.203,0.8232217573221757,0.006714722607284784,0.028093189001083374,0.09583085775375366,0.2924460172653198,1000,51.29,19.5,0,191664963,cuda:0

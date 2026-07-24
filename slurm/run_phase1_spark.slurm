@@ -27,12 +27,13 @@
 #SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:1                    # must match GPUS_PER_NODE below
-#SBATCH --cpus-per-task=16              # 8 cores per GPU
-#SBATCH --mem=64G                       # EuroSAT + a small ResNet18 don't need much
-#SBATCH --time=00:30:00                 # quick 1-repeat smoke test below; raise to ~4h for the full 30-repeat run
+#SBATCH --cpus-per-task=8              # 8 cores per GPU
+#SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
+#SBATCH --time=05:30:00                 # quick 1-repeat smoke test below; raise to ~4h for the full 30-repeat run
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
-
+#SBATCH --mail-type=BEGIN,END,FAIL
+#SBATCH --mail-user=rabdullazade1@sheffield.ac.uk
 
 set -euo pipefail
 
@@ -49,11 +50,11 @@ ATTACKS="cw"
 # comparable to your Colab s/img numbers. Once you've confirmed the speedup,
 # bump N_REPEATS=30 and the cw_* values back to the config.yaml defaults
 # (9 / 100) for the real full-protocol run.
-N_REPEATS=1
+N_REPEATS=5
 SUBSET_SIZE=1000
 BATCH_SIZE=128
-CW_MAX_ITER=10
-CW_BINARY_SEARCH_STEPS=2
+CW_MAX_ITER=100
+CW_BINARY_SEARCH_STEPS=9
 
 # ── Environment ───────────────────────────────────────────────────────────────
 # GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the
