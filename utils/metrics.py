@@ -56,6 +56,22 @@ def linf_perturbation(
     return float(per_image_linf.mean()), float(per_image_linf.max())
 
 
+def l2_perturbation(
+    x_clean: np.ndarray, x_adv: np.ndarray
+) -> tuple[float, float]:
+    """
+    L2 perturbation statistics over the batch — the norm C&W optimises
+    directly (unlike FGSM/I-FGSM/PGD, which are L∞-bounded).
+
+    Returns:
+        (mean_l2, max_l2) — per-image L2 norms.
+    """
+    diff = x_adv - x_clean
+    # L2 per image: sqrt(sum of squares) over C, H, W
+    per_image_l2 = np.sqrt((diff.reshape(len(diff), -1) ** 2).sum(axis=1))
+    return float(per_image_l2.mean()), float(per_image_l2.max())
+
+
 def summarise_attack(
     eps: float,
     y_true: np.ndarray,
@@ -70,6 +86,7 @@ def summarise_attack(
     Suitable for collecting into a pandas DataFrame row.
     """
     mean_linf, max_linf = linf_perturbation(x_clean, x_adv)
+    mean_l2, max_l2 = l2_perturbation(x_clean, x_adv)
     return {
         "eps":               eps,
         "eps_over_255":      round(eps * 255),
@@ -78,6 +95,8 @@ def summarise_attack(
         "asr":               attack_success_rate(y_true, y_pred_clean, y_pred_adv),
         "mean_linf":         mean_linf,
         "max_linf":          max_linf,
+        "mean_l2":           mean_l2,
+        "max_l2":            max_l2,
         "n_samples":         len(y_true),
         "elapsed_sec":       round(elapsed_sec, 2),
         "throughput_img_s":  round(len(y_true) / elapsed_sec, 1),

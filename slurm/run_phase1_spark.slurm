@@ -1,26 +1,35 @@
 #!/bin/bash
 # ==============================================================================
-# Phase 1 (FGSM / I-FGSM on EuroSAT) — multi-GPU via PySpark, single node.
+# Phase 1 (FGSM / I-FGSM / C&W on EuroSAT) — multi-GPU via PySpark, single node.
 #
 # Runs experiments/phase1_whitebox/run_eurosat_fgsm_spark.py, which splits the
 # (attack, ε, subset) grid — 240 independent cells at the default 2 attacks ×
-# 4 ε × 30 repeats — across Spark local[N] mode (N = GPUS_PER_NODE) on this
-# node. pip-installed pyspark ships no standalone-cluster scripts, so each
-# Spark worker process claims its own GPU via a file lock the first time it
-# runs a task (see PHASE1_GPU_COUNT / PHASE1_GPU_LOCK_DIR below), instead of
-# the OS-level CUDA_VISIBLE_DEVICES pinning a real standalone cluster would use.
+# 4 ε × 30 repeats, or n_repeats single-cell tasks for C&W (no eps sweep) —
+# across Spark local[N] mode (N = GPUS_PER_NODE) on this node. pip-installed
+# pyspark ships no standalone-cluster scripts, so each Spark worker process
+# claims its own GPU via a file lock the first time it runs a task (see
+# PHASE1_GPU_COUNT / PHASE1_GPU_LOCK_DIR below), instead of the OS-level
+# CUDA_VISIBLE_DEVICES pinning a real standalone cluster would use.
+#
+# To measure the multi-GPU speedup on C&W specifically: set ATTACKS=cw below,
+# then submit this job once with GPUS_PER_NODE=1 / --gres=gpu:1 and again with
+# GPUS_PER_NODE=N / --gres=gpu:N (N>1) — compare the "wall-clock" line each
+# run logs at the end. It should drop roughly N-fold since C&W's per-subset
+# cost (binary_search_steps * max_iter optimiser steps) dwarfs FGSM/I-FGSM's,
+# making it the attack parallelism helps most. Also compare directly against
+# a serial run_eurosat.py --attacks cw run for the same config.
 #
 # EDIT everything marked EDIT below to match your cluster (partition name,
 # module names, account, and GPUS_PER_NODE / --gres, which must agree).
 # ==============================================================================
 
-#SBATCH --job-name=phase1-fgsm-ifgsm-spark
+#SBATCH --job-name=phase1-cw-spark
 #SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:1                    # must match GPUS_PER_NODE below
 #SBATCH --cpus-per-task=16              # 8 cores per GPU
 #SBATCH --mem=64G                       # EuroSAT + a small ResNet18 don't need much
-#SBATCH --time=01:00:00                 # start conservative, raise once you know real runtime
+#SBATCH --time=04:00:00                 # C&W is much slower than FGSM/I-FGSM; raise/lower once you know real runtime
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 
@@ -29,6 +38,10 @@ set -euo pipefail
 
 # Must match --gres=gpu:N above.
 GPUS_PER_NODE=1
+
+# EDIT: which attacks this run covers — comma-separated, from fgsm/ifgsm/cw.
+# Use "cw" alone for an isolated C&W timing/speedup comparison.
+ATTACKS="cw"
 
 # ── Environment ───────────────────────────────────────────────────────────────
 # GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the
@@ -84,4 +97,5 @@ spark-submit \
     --conf spark.driver.memory=16g \
     --conf spark.local.dir="$SPARK_LOCAL_DIR" \
     experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \
-    --config config/config.yaml
+    --config config/config.yaml \
+    --attacks "$ATTACKS"

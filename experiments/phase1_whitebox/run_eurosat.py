@@ -61,7 +61,11 @@ logging.basicConfig(
 log = logging.getLogger("phase1_eurosat")
 
 # Metrics aggregated over the 30 repeats into mean / std / 95% CI.
-METRIC_COLS = ["clean_acc", "adv_acc", "asr", "mean_linf", "max_linf", "throughput_img_s"]
+METRIC_COLS = [
+    "clean_acc", "adv_acc", "asr",
+    "mean_linf", "max_linf", "mean_l2", "max_l2",
+    "throughput_img_s",
+]
 
 # Every attack this runner knows how to sweep, keyed by the --attacks / config
 # phase1.attacks name. "cfg_key" points at the matching attacks.<key> block in

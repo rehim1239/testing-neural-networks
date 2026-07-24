@@ -1,14 +1,25 @@
 """
-Phase 1 white-box — FGSM / I-FGSM on EuroSAT, parallelized across GPUs with PySpark.
+Phase 1 white-box — FGSM / I-FGSM / C&W on EuroSAT, parallelized across GPUs with PySpark.
 
 Same repeated sub-sampling protocol as run_eurosat.py (Experimental
-Design §4.1): every (attack, ε, subset) cell — 2 attacks × 4 ε × n_repeats
-subsets, 240 cells at the default n_repeats=30 — is an independent unit of
-work, so each cell becomes one Spark task. This runs under Spark **local
-mode** (`--master local[N]`, N = GPU count) via slurm/run_phase1_spark.slurm
-— pip-installed pyspark ships no standalone-cluster scripts
-(start-master.sh etc.), so a real multi-node/multi-process standalone
-cluster isn't available here.
+Design §4.1): every (attack, ε, subset) cell — e.g. 2 attacks × 4 ε ×
+n_repeats subsets for FGSM+I-FGSM, or n_repeats single-cell tasks for C&W
+(no eps sweep, see below) — is an independent unit of work, so each cell
+becomes one Spark task. This runs under Spark **local mode**
+(`--master local[N]`, N = GPU count) via slurm/run_phase1_spark.slurm —
+pip-installed pyspark ships no standalone-cluster scripts (start-master.sh
+etc.), so a real multi-node/multi-process standalone cluster isn't
+available here.
+
+C&W is far more expensive per task than FGSM/I-FGSM (binary_search_steps *
+max_iter optimiser iterations per subset, vs. 1 or max_iter gradient
+steps), so it's the attack where multi-GPU Spark parallelism pays off
+most: with GPUS_PER_NODE=N, up to N subsets run concurrently instead of
+serially, so wall-clock for a C&W-only run should drop roughly N-fold
+versus the equivalent run_eurosat.py --attacks cw run (see wall_elapsed
+logged at the end of main() — compare it directly against run_eurosat.py's
+total elapsed time for the same n_repeats/subset_size/cw config to measure
+the actual gain).
 
 Since local mode has no per-process CUDA_VISIBLE_DEVICES pinning (all
 Spark python worker processes are children of the same driver and see all
@@ -68,7 +79,14 @@ logging.basicConfig(
 )
 log = logging.getLogger("phase1_eurosat_spark")
 
-METRIC_COLS = ["clean_acc", "adv_acc", "asr", "mean_linf", "max_linf", "throughput_img_s"]
+METRIC_COLS = [
+    "clean_acc", "adv_acc", "asr",
+    "mean_linf", "max_linf", "mean_l2", "max_l2",
+    "throughput_img_s",
+]
+
+# Attacks this Spark driver knows how to build tasks/cells for.
+SUPPORTED_ATTACKS = ("fgsm", "ifgsm", "cw")
 
 # Populated once per Spark executor process by `_get_worker_state`, and
 # reused by every task PySpark subsequently routes to that same process.
@@ -183,6 +201,7 @@ def _run_one_cell(
     import matplotlib
     matplotlib.use("Agg")  # must precede the first `matplotlib.pyplot` import below
 
+    from attacks.white_box.cw import CWL2Attack
     from attacks.white_box.fgsm import FGSMAttack
     from attacks.white_box.ifgsm import IFGSMAttack
     from utils.metrics import summarise_attack
@@ -199,9 +218,20 @@ def _run_one_cell(
 
     if task["attack"] == "FGSM":
         attack = FGSMAttack(classifier, eps=task["eps"], batch_size=state["batch_size"])
-    else:
+    elif task["attack"] == "I-FGSM":
         attack = IFGSMAttack(
             classifier, eps=task["eps"], max_iter=task["max_iter"], batch_size=state["batch_size"],
+        )
+    else:  # C&W — no eps budget, params come straight from config
+        cw_cfg = cfg["attacks"]["cw"]
+        attack = CWL2Attack(
+            classifier,
+            confidence=cw_cfg.get("confidence", 0.0),
+            max_iter=cw_cfg["max_iter"],
+            learning_rate=cw_cfg["learning_rate"],
+            binary_search_steps=cw_cfg.get("binary_search_steps", 9),
+            initial_const=cw_cfg.get("initial_const", 0.01),
+            batch_size=state["batch_size"],
         )
 
     t0 = time.perf_counter()
@@ -226,7 +256,11 @@ def _run_one_cell(
     # One illustrative example grid per (attack, ε), from subset 0 only —
     # not all n_repeats, to avoid 240 near-duplicate figures.
     if task["subset_idx"] == 0:
-        prefix = "phase1_fgsm_eurosat" if task["attack"] == "FGSM" else "phase1_ifgsm_eurosat"
+        prefix = {
+            "FGSM":   "phase1_fgsm_eurosat",
+            "I-FGSM": "phase1_ifgsm_eurosat",
+            "C&W":    "phase1_cw_eurosat",
+        }[task["attack"]]
         plot_adversarial_examples(
             x_clean=x_sub,
             x_adv=x_adv,
@@ -250,30 +284,55 @@ def load_config(path: Path) -> dict:
         return yaml.safe_load(f)
 
 
-def build_tasks(cfg: dict, n_repeats: int) -> list[dict]:
+def build_tasks(cfg: dict, n_repeats: int, attacks: list[str]) -> list[dict]:
     """One task per (attack, ε, subset) cell — the unit of Spark parallelism."""
     tasks: list[dict] = []
-    for eps in cfg["attacks"]["fgsm"]["eps_values"]:
-        for subset_idx in range(n_repeats):
-            tasks.append({"attack": "FGSM", "eps": eps, "max_iter": None, "subset_idx": subset_idx})
+    if "fgsm" in attacks:
+        for eps in cfg["attacks"]["fgsm"]["eps_values"]:
+            for subset_idx in range(n_repeats):
+                tasks.append({"attack": "FGSM", "eps": eps, "max_iter": None, "subset_idx": subset_idx})
 
-    ifgsm_cfg = cfg["attacks"]["ifgsm"]
-    for eps in ifgsm_cfg["eps_values"]:
+    if "ifgsm" in attacks:
+        ifgsm_cfg = cfg["attacks"]["ifgsm"]
+        for eps in ifgsm_cfg["eps_values"]:
+            for subset_idx in range(n_repeats):
+                tasks.append({
+                    "attack": "I-FGSM", "eps": eps, "max_iter": ifgsm_cfg["max_iter"], "subset_idx": subset_idx,
+                })
+
+    if "cw" in attacks:
+        # C&W has no eps budget — one unbounded-L2 cell per subset, same
+        # eps=0.0 placeholder convention run_eurosat.py uses for it.
         for subset_idx in range(n_repeats):
-            tasks.append({
-                "attack": "I-FGSM", "eps": eps, "max_iter": ifgsm_cfg["max_iter"], "subset_idx": subset_idx,
-            })
+            tasks.append({"attack": "C&W", "eps": 0.0, "max_iter": None, "subset_idx": subset_idx})
+
     return tasks
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Phase 1 — FGSM + I-FGSM on EuroSAT (PySpark, multi-GPU)")
+    p = argparse.ArgumentParser(description="Phase 1 — FGSM / I-FGSM / C&W on EuroSAT (PySpark, multi-GPU)")
     p.add_argument("--config",      type=str, default=str(REPO_ROOT / "config" / "config.yaml"))
+    p.add_argument(
+        "--attacks", type=str, default=None,
+        help=f"Comma-separated attacks to run, from {list(SUPPORTED_ATTACKS)} "
+             "(default: config phase1.attacks, filtered to what this script supports). "
+             "Pass '--attacks cw' alone for a clean C&W-only timing comparison "
+             "against run_eurosat.py's serial runtime.",
+    )
     p.add_argument("--model",       type=str, default=None, help="Override config phase1.model")
     p.add_argument("--num_samples", type=int, default=None, help="Override config num_samples (None = full test split pool)")
     p.add_argument("--n_repeats",   type=int, default=None, help="Override config phase1.n_repeats (number of subsets per cell)")
     p.add_argument("--subset_size", type=int, default=None, help="Override config phase1.subset_size (images per subset)")
     p.add_argument("--batch_size",  type=int, default=None, help="Override config batch_size")
+    p.add_argument(
+        "--cw_max_iter", type=int, default=None,
+        help="Override config attacks.cw.max_iter (C&W optimisation steps per binary-search step)",
+    )
+    p.add_argument(
+        "--cw_binary_search_steps", type=int, default=None,
+        help="Override config attacks.cw.binary_search_steps "
+             "(total per-batch iters = this * cw_max_iter — the main C&W cost knob)",
+    )
     return p.parse_args()
 
 
@@ -289,11 +348,25 @@ def main() -> None:
         p1_cfg["num_samples"] = args.num_samples
     if args.batch_size is not None:
         p1_cfg["batch_size"] = args.batch_size
+    if args.cw_max_iter is not None:
+        cfg["attacks"]["cw"]["max_iter"] = args.cw_max_iter
+    if args.cw_binary_search_steps is not None:
+        cfg["attacks"]["cw"]["binary_search_steps"] = args.cw_binary_search_steps
+
+    attacks_to_run = (
+        [a.strip().lower() for a in args.attacks.split(",")]
+        if args.attacks is not None
+        else [a for a in p1_cfg["attacks"] if a in SUPPORTED_ATTACKS]
+    )
+    unknown = [a for a in attacks_to_run if a not in SUPPORTED_ATTACKS]
+    if unknown:
+        raise ValueError(f"Unknown/unsupported attack(s) {unknown}; choose from {list(SUPPORTED_ATTACKS)}")
+    attacks_slug = "_".join(attacks_to_run)
 
     seed = cfg["seed"]
 
     log.info("=" * 60)
-    log.info(f"Phase 1 White-box (Spark) — FGSM + I-FGSM × {model_name} × EuroSAT")
+    log.info(f"Phase 1 White-box (Spark) — {' + '.join(attacks_to_run)} × {model_name} × EuroSAT")
     log.info(f"  eval pool:     {p1_cfg.get('num_samples') or 'full held-out test split'}")
     log.info(f"  n_repeats:     {n_repeats}")
     log.info(f"  subset_size:   {subset_size}")
@@ -301,10 +374,10 @@ def main() -> None:
     log.info(f"  seed:          {seed}")
     log.info("=" * 60)
 
-    tasks = build_tasks(cfg, n_repeats)
+    tasks = build_tasks(cfg, n_repeats, attacks_to_run)
     log.info(f"Built {len(tasks)} (attack, ε, subset) tasks")
 
-    conf = SparkConf().setAppName(f"phase1-eurosat-fgsm-ifgsm-{model_name}")
+    conf = SparkConf().setAppName(f"phase1-eurosat-{attacks_slug}-{model_name}")
     sc = SparkContext(conf=conf)
     sc.setLogLevel("WARN")
 
@@ -334,7 +407,7 @@ def main() -> None:
     tables_dir.mkdir(parents=True, exist_ok=True)
     fig_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "figures"
 
-    raw_csv_path = tables_dir / f"phase1_fgsm_ifgsm_eurosat_{model_name}_raw.csv"
+    raw_csv_path = tables_dir / f"phase1_{attacks_slug}_eurosat_{model_name}_raw.csv"
     raw_df.to_csv(raw_csv_path, index=False)
     log.info(f"Raw per-subset results ({len(raw_df)} rows) saved -> {raw_csv_path}")
 
@@ -345,7 +418,7 @@ def main() -> None:
     summary_df.insert(1, "model",   model_name)
     summary_df.insert(2, "dataset", "EuroSAT")
 
-    summary_csv_path = tables_dir / f"phase1_fgsm_ifgsm_eurosat_{model_name}_summary.csv"
+    summary_csv_path = tables_dir / f"phase1_{attacks_slug}_eurosat_{model_name}_summary.csv"
     summary_df.to_csv(summary_csv_path, index=False)
     log.info(f"Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
 
@@ -358,7 +431,7 @@ def main() -> None:
         plot_accuracy_vs_eps(
             df=df_attack.sort_values("eps").reset_index(drop=True),
             title=f"Phase 1 — {attack_name}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
-            save_path=fig_dir / f"phase1_{attack_name.lower().replace('-', '')}_accuracy_vs_eps_eurosat.png",
+            save_path=fig_dir / f"phase1_{attack_name.lower().replace('-', '').replace('&', '')}_accuracy_vs_eps_eurosat.png",
         )
 
     # ── summary table ────────────────────────────────────────────────────────
@@ -377,7 +450,7 @@ def main() -> None:
     })
     print(display_df.to_string(index=False, float_format="{:.4f}".format))
     log.info("=" * 60)
-    log.info("Phase 1 EuroSAT (FGSM + I-FGSM, Spark) complete.")
+    log.info(f"Phase 1 EuroSAT ({' + '.join(attacks_to_run)}, Spark) complete.")
 
 
 if __name__ == "__main__":

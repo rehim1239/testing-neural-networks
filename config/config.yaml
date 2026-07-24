@@ -65,7 +65,8 @@ attacks:
     batch_size:  32
     # Total optimisation steps per batch = binary_search_steps * max_iter,
     # so this is the main cost/runtime knob — lower it for a faster (less
-    # tightly-optimised) attack. ART default is 9.
+    # tightly-optimised) attack. 9 matches the original Carlini & Wagner
+    # reference implementation, NOT ART's own default (which is 10).
     binary_search_steps: 9
     initial_const: 0.01
 
