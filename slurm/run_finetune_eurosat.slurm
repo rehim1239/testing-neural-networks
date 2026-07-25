@@ -14,13 +14,13 @@
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
-#SBATCH --time=00:30:00                 # 15 epochs on ResNet18/EuroSAT is quick; raise if it isn't enough
+#SBATCH --time=01:30:00                 # 15 epochs on ResNet18/EuroSAT is quick; raise if it isn't enough
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 
 set -euo pipefail
 
-MODEL="resnet18"                        # EDIT: resnet18 / vgg16 / mobilenet_v2
+MODEL="vgg16_bn"                        # EDIT: resnet18 / vgg16_bn / mobilenet_v2
 
 # ── Environment ───────────────────────────────────────────────────────────────
 module load Anaconda3/2024.02-1

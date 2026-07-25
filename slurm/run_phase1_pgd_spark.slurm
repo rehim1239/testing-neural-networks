@@ -1,0 +1,107 @@
+#!/bin/bash
+# ==============================================================================
+# Phase 1 (PGD on EuroSAT) — single GPU via PySpark, single node.
+#
+# Sibling of run_phase1_fgsm_spark.slurm / run_phase1_ifgsm_spark.slurm /
+# run_phase1_cw_spark.slurm: one attack per script, gres=gpu:1, so each can be
+# submitted/timed independently. PGD runs config.attacks.pgd.max_iter (40)
+# gradient steps per image with a random start — costlier than I-FGSM, still
+# cheap next to C&W/JSMA — so this is another check of whether the Spark path
+# itself corrupts results (see the JSMA/C&W investigation this repo's git
+# history — both broke silently under spark-submit while the identical
+# non-Spark run_eurosat.py path stayed correct): if clean_acc here isn't
+# ~95%+, the Spark driver is still the problem, independent of which attack
+# runs.
+#
+# PGD support was added to run_eurosat_fgsm_spark.py alongside these scripts —
+# it wasn't previously in SUPPORTED_ATTACKS.
+#
+# EDIT everything marked EDIT below to match your cluster (partition name,
+# module names, conda env name) and MODEL to the backbone under test.
+# ==============================================================================
+
+#SBATCH --job-name=phase1-pgd-spark
+#SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
+#SBATCH --nodes=1
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G                       # EuroSAT + a small backbone don't need much
+#SBATCH --time=06:00:00                 # 40 gradient steps/image, 4 eps x 30 repeats — padded generously
+#SBATCH --output=slurm/logs/%x-%j.out
+#SBATCH --error=slurm/logs/%x-%j.err
+#SBATCH --mail-type=BEGIN,END,FAIL
+#SBATCH --mail-user=rabdullazade1@sheffield.ac.uk
+
+set -euo pipefail
+
+# Must match --gres=gpu:N above.
+GPUS_PER_NODE=1
+
+ATTACKS="pgd"
+
+# EDIT: which fine-tuned backbone to attack — must already have a checkpoint
+# at models/checkpoints/<MODEL>_eurosat.pt (produced by
+# `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
+# run once beforehand — this job does NOT fine-tune, it only attacks).
+# Valid values: resnet18 | vgg16_bn | mobilenet_v2
+MODEL=resnet18
+
+N_REPEATS=30
+SUBSET_SIZE=1000
+BATCH_SIZE=128
+
+# ── Environment ───────────────────────────────────────────────────────────────
+# GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the
+# default/CPU partition does). Rather than depend on a module that may not
+# exist on whichever node type the job lands on, Java is installed straight
+# into the conda env instead:
+#     conda install -c conda-forge openjdk=17 -y
+# (run that once from a login node, inside the activated env, before submitting)
+module load Anaconda3/2024.02-1
+
+source activate adv-robustness        # EDIT: match the conda env name you created
+export JAVA_HOME="$(dirname "$(dirname "$(which java)")")"
+
+cd "$SLURM_SUBMIT_DIR"
+mkdir -p slurm/logs results
+
+# ── Make sure the EuroSAT dataset is already on disk ─────────────────────────
+# torchvision's EuroSAT loader downloads + extracts on first use, but compute
+# nodes have no internet access. Pre-populate ./data once, e.g. from a login
+# node, before submitting this job:
+#     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
+
+# ── Locate the pip-installed Spark distribution (no separate module needed) ─
+export PYSPARK_PYTHON="$(command -v python)"
+export PYSPARK_DRIVER_PYTHON="$(command -v python)"
+export SPARK_HOME="$(python -c 'import pyspark, os; print(os.path.dirname(pyspark.__file__))')"
+export PATH="$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH"
+
+SPARK_WORK_ROOT="/mnt/parscratch/users/acs25ra/spark-work/${SLURM_JOB_ID}"   # EDIT: your parscratch path — job-ID-scoped so this never collides with a concurrent submission
+export SPARK_LOG_DIR="$SLURM_SUBMIT_DIR/slurm/logs"
+export SPARK_CONF_DIR="$SPARK_WORK_ROOT/conf"
+SPARK_LOCAL_DIR="$SPARK_WORK_ROOT/local"
+mkdir -p "$SPARK_WORK_ROOT" "$SPARK_LOG_DIR" "$SPARK_CONF_DIR" "$SPARK_LOCAL_DIR"
+
+# ── GPU pinning for Spark local mode ─────────────────────────────────────────
+# With GPUS_PER_NODE=1 there's only one GPU to use, so _claim_gpu in
+# run_eurosat_fgsm_spark.py skips the lock-file coordination entirely and
+# just always uses GPU 0.
+export PHASE1_GPU_COUNT="$GPUS_PER_NODE"
+export PHASE1_GPU_LOCK_DIR="$SPARK_WORK_ROOT/gpu-locks"
+rm -rf "$PHASE1_GPU_LOCK_DIR"
+mkdir -p "$PHASE1_GPU_LOCK_DIR"
+
+# ── Submit the driver ─────────────────────────────────────────────────────────
+spark-submit \
+    --master "local[$GPUS_PER_NODE]" \
+    --conf spark.python.worker.reuse=true \
+    --conf spark.driver.memory=16g \
+    --conf spark.local.dir="$SPARK_LOCAL_DIR" \
+    experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \
+    --config config/config.yaml \
+    --attacks "$ATTACKS" \
+    --model "$MODEL" \
+    --n_repeats "$N_REPEATS" \
+    --subset_size "$SUBSET_SIZE" \
+    --batch_size "$BATCH_SIZE"

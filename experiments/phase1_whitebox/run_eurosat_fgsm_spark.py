@@ -87,12 +87,12 @@ METRIC_COLS = [
 ]
 
 # Attacks this Spark driver knows how to build tasks/cells for.
-SUPPORTED_ATTACKS = ("fgsm", "ifgsm", "cw", "jsma")
+SUPPORTED_ATTACKS = ("fgsm", "ifgsm", "pgd", "cw", "jsma")
 
 # Maps a task's "display" attack name (used in row dicts / plot titles) back
 # to the lowercase --attacks key, for building the results/<model>/<attack>/
 # folder run_eurosat.py also writes to.
-ATTACK_DISPLAY_TO_KEY = {"FGSM": "fgsm", "I-FGSM": "ifgsm", "C&W": "cw", "JSMA": "jsma"}
+ATTACK_DISPLAY_TO_KEY = {"FGSM": "fgsm", "I-FGSM": "ifgsm", "PGD": "pgd", "C&W": "cw", "JSMA": "jsma"}
 
 # Populated once per Spark executor process by `_get_worker_state`, and
 # reused by every task PySpark subsequently routes to that same process.
@@ -244,6 +244,7 @@ def _run_one_cell(
     from attacks.white_box.fgsm import FGSMAttack
     from attacks.white_box.ifgsm import IFGSMAttack
     from attacks.white_box.jsma import JSMAAttack
+    from attacks.white_box.pgd import PGDAttack
     from utils.metrics import summarise_attack
     from utils.visualization import EUROSAT_CLASSES, plot_adversarial_examples
 
@@ -261,6 +262,11 @@ def _run_one_cell(
     elif task["attack"] == "I-FGSM":
         attack = IFGSMAttack(
             classifier, eps=task["eps"], max_iter=task["max_iter"], batch_size=state["batch_size"],
+        )
+    elif task["attack"] == "PGD":
+        attack = PGDAttack(
+            classifier, eps=task["eps"], max_iter=task["max_iter"], eps_step=task.get("eps_step"),
+            batch_size=state["batch_size"],
         )
     elif task["attack"] == "C&W":  # no eps budget, params come straight from config
         cw_cfg = cfg["attacks"]["cw"]
@@ -367,6 +373,15 @@ def build_tasks(cfg: dict, n_repeats: int, attacks: list[str]) -> list[dict]:
                     "attack": "I-FGSM", "eps": eps, "max_iter": ifgsm_cfg["max_iter"], "subset_idx": subset_idx,
                 })
 
+    if "pgd" in attacks:
+        pgd_cfg = cfg["attacks"]["pgd"]
+        for eps in pgd_cfg["eps_values"]:
+            for subset_idx in range(n_repeats):
+                tasks.append({
+                    "attack": "PGD", "eps": eps, "max_iter": pgd_cfg["max_iter"],
+                    "eps_step": pgd_cfg.get("eps_step"), "subset_idx": subset_idx,
+                })
+
     if "cw" in attacks:
         # C&W has no eps budget — one unbounded-L2 cell per subset, same
         # eps=0.0 placeholder convention run_eurosat.py uses for it.
@@ -382,7 +397,7 @@ def build_tasks(cfg: dict, n_repeats: int, attacks: list[str]) -> list[dict]:
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Phase 1 — FGSM / I-FGSM / C&W on EuroSAT (PySpark, multi-GPU)")
+    p = argparse.ArgumentParser(description="Phase 1 — FGSM / I-FGSM / PGD / C&W / JSMA on EuroSAT (PySpark, multi-GPU)")
     p.add_argument("--config",      type=str, default=str(REPO_ROOT / "config" / "config.yaml"))
     p.add_argument(
         "--attacks", type=str, default=None,
