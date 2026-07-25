@@ -7,3 +7,140 @@
 14:01:35  INFO        seed:          42
 14:01:35  INFO      ============================================================
 14:01:35  INFO      Built 5 (attack, ε, subset) tasks
+Traceback (most recent call last):
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 534, in <module>
+    "clean_acc_mean", "adv_acc_mean", "asr_mean", "throughput_img_s_mean",
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 470, in main
+    # (I-FGSM's 10 iterations vs. FGSM's 1), this lets Spark hand each
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/core/rdd.py", line 1700, in collect
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/py4j-0.10.9.9-src.zip/py4j/java_gateway.py", line 1362, in __call__
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/py4j-0.10.9.9-src.zip/py4j/protocol.py", line 327, in get_return_value
+py4j.protocol.Py4JJavaError: An error occurred while calling z:org.apache.spark.api.python.PythonRDD.collectAndServe.
+: org.apache.spark.SparkException: Job aborted due to stage failure: Task 2 in stage 0.0 failed 1 times, most recent failure: Lost task 2.0 in stage 0.0 (TID 2) (gpu04.pri.stanage.alces.network executor driver): org.apache.spark.api.python.PythonException: Traceback (most recent call last):
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3386, in main
+    process()
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3377, in process
+    serializer.dump_stream(out_iter, outfile)
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/serializers.py", line 273, in dump_stream
+    vs = list(itertools.islice(iterator, batch))
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/util.py", line 141, in wrapper
+    return f(*args, **kwargs)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 469, in <lambda>
+    # One partition per task: with heterogeneous per-task runtime
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 245, in _run_one_cell
+    from attacks.white_box.ifgsm import IFGSMAttack
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 180, in _get_worker_state
+    from models.model_loader import load_eurosat_model
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 150, in _claim_gpu
+    os.write(fd, str(my_pid).encode())
+RuntimeError: No free GPU lock in /mnt/parscratch/users/acs25ra/spark-work/11039678/gpu-locks (num_gpus=2) — more worker processes than GPUs?
+
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.handlePythonException(PythonRunner.scala:645)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1029)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1014)
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.hasNext(PythonRunner.scala:596)
+	at org.apache.spark.InterruptibleIterator.hasNext(InterruptibleIterator.scala:37)
+	at scala.collection.mutable.Growable.addAll(Growable.scala:61)
+	at scala.collection.mutable.Growable.addAll$(Growable.scala:57)
+	at scala.collection.mutable.ArrayBuilder.addAll(ArrayBuilder.scala:75)
+	at scala.collection.IterableOnceOps.toArray(IterableOnce.scala:1528)
+	at scala.collection.IterableOnceOps.toArray$(IterableOnce.scala:1521)
+	at org.apache.spark.InterruptibleIterator.toArray(InterruptibleIterator.scala:28)
+	at org.apache.spark.rdd.RDD.$anonfun$collect$2(RDD.scala:1057)
+	at org.apache.spark.SparkContext.$anonfun$runJob$5(SparkContext.scala:2536)
+	at org.apache.spark.scheduler.ResultTask.runTask(ResultTask.scala:93)
+	at org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:180)
+	at org.apache.spark.scheduler.Task.run(Task.scala:147)
+	at org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:873)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)
+	at org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)
+	at org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:876)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+
+Driver stacktrace:
+	at org.apache.spark.scheduler.DAGScheduler.$anonfun$abortStage$3(DAGScheduler.scala:3122)
+	at scala.Option.getOrElse(Option.scala:201)
+	at org.apache.spark.scheduler.DAGScheduler.$anonfun$abortStage$2(DAGScheduler.scala:3122)
+	at org.apache.spark.scheduler.DAGScheduler.$anonfun$abortStage$2$adapted(DAGScheduler.scala:3114)
+	at scala.collection.immutable.List.foreach(List.scala:323)
+	at org.apache.spark.scheduler.DAGScheduler.abortStage(DAGScheduler.scala:3114)
+	at org.apache.spark.scheduler.DAGScheduler.$anonfun$handleTaskSetFailed$1(DAGScheduler.scala:1303)
+	at org.apache.spark.scheduler.DAGScheduler.$anonfun$handleTaskSetFailed$1$adapted(DAGScheduler.scala:1303)
+	at scala.Option.foreach(Option.scala:437)
+	at org.apache.spark.scheduler.DAGScheduler.handleTaskSetFailed(DAGScheduler.scala:1303)
+	at org.apache.spark.scheduler.DAGSchedulerEventProcessLoop.doOnReceive(DAGScheduler.scala:3397)
+	at org.apache.spark.scheduler.DAGSchedulerEventProcessLoop.onReceive(DAGScheduler.scala:3328)
+	at org.apache.spark.scheduler.DAGSchedulerEventProcessLoop.onReceive(DAGScheduler.scala:3317)
+	at org.apache.spark.util.EventLoop$$anon$1.run(EventLoop.scala:50)
+	at org.apache.spark.scheduler.DAGScheduler.runJob(DAGScheduler.scala:1017)
+	at org.apache.spark.SparkContext.runJob(SparkContext.scala:2496)
+	at org.apache.spark.SparkContext.runJob(SparkContext.scala:2517)
+	at org.apache.spark.SparkContext.runJob(SparkContext.scala:2536)
+	at org.apache.spark.SparkContext.runJob(SparkContext.scala:2561)
+	at org.apache.spark.rdd.RDD.$anonfun$collect$1(RDD.scala:1057)
+	at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:151)
+	at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:112)
+	at org.apache.spark.rdd.RDD.withScope(RDD.scala:417)
+	at org.apache.spark.rdd.RDD.collect(RDD.scala:1056)
+	at org.apache.spark.api.python.PythonRDD$.collectAndServe(PythonRDD.scala:205)
+	at org.apache.spark.api.python.PythonRDD.collectAndServe(PythonRDD.scala)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at py4j.reflection.MethodInvoker.invoke(MethodInvoker.java:244)
+	at py4j.reflection.ReflectionEngine.invoke(ReflectionEngine.java:374)
+	at py4j.Gateway.invoke(Gateway.java:282)
+	at py4j.commands.AbstractCommand.invokeMethod(AbstractCommand.java:132)
+	at py4j.commands.CallCommand.execute(CallCommand.java:79)
+	at py4j.ClientServerConnection.waitForCommands(ClientServerConnection.java:184)
+	at py4j.ClientServerConnection.run(ClientServerConnection.java:108)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: org.apache.spark.api.python.PythonException: Traceback (most recent call last):
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3386, in main
+    process()
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3377, in process
+    serializer.dump_stream(out_iter, outfile)
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/serializers.py", line 273, in dump_stream
+    vs = list(itertools.islice(iterator, batch))
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/util.py", line 141, in wrapper
+    return f(*args, **kwargs)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 469, in <lambda>
+    # One partition per task: with heterogeneous per-task runtime
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 245, in _run_one_cell
+    from attacks.white_box.ifgsm import IFGSMAttack
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 180, in _get_worker_state
+    from models.model_loader import load_eurosat_model
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 150, in _claim_gpu
+    os.write(fd, str(my_pid).encode())
+RuntimeError: No free GPU lock in /mnt/parscratch/users/acs25ra/spark-work/11039678/gpu-locks (num_gpus=2) — more worker processes than GPUs?
+
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.handlePythonException(PythonRunner.scala:645)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1029)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1014)
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.hasNext(PythonRunner.scala:596)
+	at org.apache.spark.InterruptibleIterator.hasNext(InterruptibleIterator.scala:37)
+	at scala.collection.mutable.Growable.addAll(Growable.scala:61)
+	at scala.collection.mutable.Growable.addAll$(Growable.scala:57)
+	at scala.collection.mutable.ArrayBuilder.addAll(ArrayBuilder.scala:75)
+	at scala.collection.IterableOnceOps.toArray(IterableOnce.scala:1528)
+	at scala.collection.IterableOnceOps.toArray$(IterableOnce.scala:1521)
+	at org.apache.spark.InterruptibleIterator.toArray(InterruptibleIterator.scala:28)
+	at org.apache.spark.rdd.RDD.$anonfun$collect$2(RDD.scala:1057)
+	at org.apache.spark.SparkContext.$anonfun$runJob$5(SparkContext.scala:2536)
+	at org.apache.spark.scheduler.ResultTask.runTask(ResultTask.scala:93)
+	at org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:180)
+	at org.apache.spark.scheduler.Task.run(Task.scala:147)
+	at org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:873)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)
+	at org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)
+	at org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:876)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	... 1 more
+
+14:42:47  INFO      Closing down clientserver connection

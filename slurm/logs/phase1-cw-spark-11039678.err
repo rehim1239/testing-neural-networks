@@ -45,3 +45,117 @@ Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
 26/07/25 14:01:36 INFO BlockManagerMaster: Registered BlockManager BlockManagerId(driver, gpu04.pri.stanage.alces.network, 41096, None)
 26/07/25 14:01:36 INFO BlockManager: Initialized BlockManager: BlockManagerId(driver, gpu04.pri.stanage.alces.network, 41096, None)
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/figures/phase1_cw_eurosat_examples_eps00.png
+26/07/25 14:42:46 ERROR Executor: Exception in task 2.0 in stage 0.0 (TID 2)
+org.apache.spark.api.python.PythonException: Traceback (most recent call last):
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3386, in main
+    process()
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3377, in process
+    serializer.dump_stream(out_iter, outfile)
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/serializers.py", line 273, in dump_stream
+    vs = list(itertools.islice(iterator, batch))
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/util.py", line 141, in wrapper
+    return f(*args, **kwargs)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 469, in <lambda>
+    # One partition per task: with heterogeneous per-task runtime
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 245, in _run_one_cell
+    from attacks.white_box.ifgsm import IFGSMAttack
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 180, in _get_worker_state
+    from models.model_loader import load_eurosat_model
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 150, in _claim_gpu
+    os.write(fd, str(my_pid).encode())
+RuntimeError: No free GPU lock in /mnt/parscratch/users/acs25ra/spark-work/11039678/gpu-locks (num_gpus=2) — more worker processes than GPUs?
+
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.handlePythonException(PythonRunner.scala:645)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1029)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1014)
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.hasNext(PythonRunner.scala:596)
+	at org.apache.spark.InterruptibleIterator.hasNext(InterruptibleIterator.scala:37)
+	at scala.collection.mutable.Growable.addAll(Growable.scala:61)
+	at scala.collection.mutable.Growable.addAll$(Growable.scala:57)
+	at scala.collection.mutable.ArrayBuilder.addAll(ArrayBuilder.scala:75)
+	at scala.collection.IterableOnceOps.toArray(IterableOnce.scala:1528)
+	at scala.collection.IterableOnceOps.toArray$(IterableOnce.scala:1521)
+	at org.apache.spark.InterruptibleIterator.toArray(InterruptibleIterator.scala:28)
+	at org.apache.spark.rdd.RDD.$anonfun$collect$2(RDD.scala:1057)
+	at org.apache.spark.SparkContext.$anonfun$runJob$5(SparkContext.scala:2536)
+	at org.apache.spark.scheduler.ResultTask.runTask(ResultTask.scala:93)
+	at org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:180)
+	at org.apache.spark.scheduler.Task.run(Task.scala:147)
+	at org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:873)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)
+	at org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)
+	at org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:876)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+26/07/25 14:42:46 WARN TaskSetManager: Lost task 2.0 in stage 0.0 (TID 2) (gpu04.pri.stanage.alces.network executor driver): org.apache.spark.api.python.PythonException: Traceback (most recent call last):
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3386, in main
+    process()
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3377, in process
+    serializer.dump_stream(out_iter, outfile)
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/serializers.py", line 273, in dump_stream
+    vs = list(itertools.islice(iterator, batch))
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/util.py", line 141, in wrapper
+    return f(*args, **kwargs)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 469, in <lambda>
+    # One partition per task: with heterogeneous per-task runtime
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 245, in _run_one_cell
+    from attacks.white_box.ifgsm import IFGSMAttack
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 180, in _get_worker_state
+    from models.model_loader import load_eurosat_model
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 150, in _claim_gpu
+    os.write(fd, str(my_pid).encode())
+RuntimeError: No free GPU lock in /mnt/parscratch/users/acs25ra/spark-work/11039678/gpu-locks (num_gpus=2) — more worker processes than GPUs?
+
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.handlePythonException(PythonRunner.scala:645)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1029)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1014)
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.hasNext(PythonRunner.scala:596)
+	at org.apache.spark.InterruptibleIterator.hasNext(InterruptibleIterator.scala:37)
+	at scala.collection.mutable.Growable.addAll(Growable.scala:61)
+	at scala.collection.mutable.Growable.addAll$(Growable.scala:57)
+	at scala.collection.mutable.ArrayBuilder.addAll(ArrayBuilder.scala:75)
+	at scala.collection.IterableOnceOps.toArray(IterableOnce.scala:1528)
+	at scala.collection.IterableOnceOps.toArray$(IterableOnce.scala:1521)
+	at org.apache.spark.InterruptibleIterator.toArray(InterruptibleIterator.scala:28)
+	at org.apache.spark.rdd.RDD.$anonfun$collect$2(RDD.scala:1057)
+	at org.apache.spark.SparkContext.$anonfun$runJob$5(SparkContext.scala:2536)
+	at org.apache.spark.scheduler.ResultTask.runTask(ResultTask.scala:93)
+	at org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:180)
+	at org.apache.spark.scheduler.Task.run(Task.scala:147)
+	at org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:873)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)
+	at org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)
+	at org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:876)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+
+26/07/25 14:42:46 ERROR TaskSetManager: Task 2 in stage 0.0 failed 1 times; aborting job
+26/07/25 14:42:46 ERROR TaskContextImpl: Error in TaskCompletionListener
+org.apache.spark.SparkException: Block broadcast_0 does not exist
+	at org.apache.spark.errors.SparkCoreErrors$.blockDoesNotExistError(SparkCoreErrors.scala:309)
+	at org.apache.spark.storage.BlockInfoManager.blockInfo(BlockInfoManager.scala:268)
+	at org.apache.spark.storage.BlockInfoManager.unlock(BlockInfoManager.scala:389)
+	at org.apache.spark.storage.BlockManager.releaseLock(BlockManager.scala:1349)
+	at org.apache.spark.broadcast.TorrentBroadcast.$anonfun$releaseBlockManagerLock$1(TorrentBroadcast.scala:323)
+	at org.apache.spark.broadcast.TorrentBroadcast.$anonfun$releaseBlockManagerLock$1$adapted(TorrentBroadcast.scala:323)
+	at org.apache.spark.TaskContext$$anon$1.onTaskCompletion(TaskContext.scala:146)
+	at org.apache.spark.TaskContextImpl.$anonfun$invokeTaskCompletionListeners$1(TaskContextImpl.scala:153)
+	at org.apache.spark.TaskContextImpl.$anonfun$invokeTaskCompletionListeners$1$adapted(TaskContextImpl.scala:153)
+	at org.apache.spark.TaskContextImpl.invokeListeners(TaskContextImpl.scala:208)
+	at org.apache.spark.TaskContextImpl.invokeTaskCompletionListeners(TaskContextImpl.scala:153)
+	at org.apache.spark.TaskContextImpl.markTaskCompleted(TaskContextImpl.scala:146)
+	at org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:191)
+	at org.apache.spark.scheduler.Task.run(Task.scala:147)
+	at org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:873)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)
+	at org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)
+	at org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:876)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)

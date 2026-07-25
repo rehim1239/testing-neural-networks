@@ -26,7 +26,7 @@
 #SBATCH --job-name=phase1-cw-spark
 #SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
 #SBATCH --nodes=1
-#SBATCH --gres=gpu:2                    # must match GPUS_PER_NODE below
+#SBATCH --gres=gpu:1                    # must match GPUS_PER_NODE below
 #SBATCH --cpus-per-task=8              # 8 cores per GPU
 #SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
 #SBATCH --time=18:30:00                 # quick 1-repeat smoke test below; raise to ~4h for the full 30-repeat run
@@ -38,7 +38,7 @@
 set -euo pipefail
 
 # Must match --gres=gpu:N above.
-GPUS_PER_NODE=2
+GPUS_PER_NODE=1
 
 # EDIT: which attacks this run covers — comma-separated, from fgsm/ifgsm/cw.
 # Use "cw" alone for an isolated C&W timing/speedup comparison.
