@@ -84,7 +84,7 @@ export PYSPARK_DRIVER_PYTHON="$(command -v python)"
 export SPARK_HOME="$(python -c 'import pyspark, os; print(os.path.dirname(pyspark.__file__))')"
 export PATH="$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH"
 
-SPARK_WORK_ROOT="/mnt/parscratch/users/acs25ra"   # EDIT: your parscratch path
+SPARK_WORK_ROOT="/mnt/parscratch/users/acs25ra/spark-work/${SLURM_JOB_ID}"   # EDIT: your parscratch path — job-ID-scoped so concurrent cw/jsma submissions never share lock/scratch dirs
 export SPARK_LOG_DIR="$SLURM_SUBMIT_DIR/slurm/logs"
 export SPARK_CONF_DIR="$SPARK_WORK_ROOT/conf"
 SPARK_LOCAL_DIR="$SPARK_WORK_ROOT/local"
