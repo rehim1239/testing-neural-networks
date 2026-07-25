@@ -35,9 +35,10 @@ subsets once (see `_get_worker_state`) and reuses them across every task
 routed to that process, so the 240 tasks pay full setup cost once per
 worker, not once per task.
 
-Outputs (raw per-subset CSV, aggregated mean±95% CI CSV, plots) are byte-
-for-byte comparable in shape to run_eurosat.py's — same file names,
-same columns — just computed in parallel.
+Outputs land in the same results/<model>/<attack>/{tables,figures}/ layout
+run_eurosat.py uses (raw.csv, summary.csv, accuracy_vs_eps.png,
+phase1_eurosat_examples_epsNN.png) — same file names, same columns, same
+folder scheme, just computed in parallel.
 
 Usage
 -----
@@ -87,6 +88,11 @@ METRIC_COLS = [
 
 # Attacks this Spark driver knows how to build tasks/cells for.
 SUPPORTED_ATTACKS = ("fgsm", "ifgsm", "cw", "jsma")
+
+# Maps a task's "display" attack name (used in row dicts / plot titles) back
+# to the lowercase --attacks key, for building the results/<model>/<attack>/
+# folder run_eurosat.py also writes to.
+ATTACK_DISPLAY_TO_KEY = {"FGSM": "fgsm", "I-FGSM": "ifgsm", "C&W": "cw", "JSMA": "jsma"}
 
 # Populated once per Spark executor process by `_get_worker_state`, and
 # reused by every task PySpark subsequently routes to that same process.
@@ -217,7 +223,6 @@ def _get_worker_state(
         "classifier": classifier,
         "subsets": subsets,
         "clean_preds": {},  # subset_idx -> np.ndarray, filled lazily on first use
-        "fig_dir": REPO_ROOT / cfg["paths"]["results_dir"] / "figures",
         "batch_size": p1_cfg["batch_size"],
     })
     log.info(f"[worker] state initialised on device={device}")
@@ -296,6 +301,13 @@ def _run_one_cell(
     row["subset_seed"] = subset["seed"]
     row["executor_device"] = state["device"]
 
+    # Same results/<model>/<attack>/ layout run_eurosat.py writes to, so
+    # Spark and non-Spark runs of the same attack land in one place.
+    attack_key = ATTACK_DISPLAY_TO_KEY[task["attack"]]
+    attack_dir = REPO_ROOT / cfg["paths"]["results_dir"] / model_name / attack_key
+    tables_dir = attack_dir / "tables"
+    figures_dir = attack_dir / "figures"
+
     # Checkpoint this task's row to its own file immediately — main()'s
     # .collect() doesn't return (and nothing else touches disk) until every
     # task in the job finishes, so without this a crash/preemption/wall-time
@@ -304,7 +316,7 @@ def _run_one_cell(
     # workers never contend for the same file. If main() completes
     # normally these are superseded by the real raw.csv it writes; if not,
     # concat tables_dir/_checkpoints/*.csv to recover whatever finished.
-    ckpt_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "tables" / "_checkpoints"
+    ckpt_dir = tables_dir / "_checkpoints"
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     ckpt_name = (
         f"{task['attack'].replace('&', '').replace('-', '')}"
@@ -315,12 +327,7 @@ def _run_one_cell(
     # One illustrative example grid per (attack, ε), from subset 0 only —
     # not all n_repeats, to avoid 240 near-duplicate figures.
     if task["subset_idx"] == 0:
-        prefix = {
-            "FGSM":   "phase1_fgsm_eurosat",
-            "I-FGSM": "phase1_ifgsm_eurosat",
-            "C&W":    "phase1_cw_eurosat",
-            "JSMA":   "phase1_jsma_eurosat",
-        }[task["attack"]]
+        figures_dir.mkdir(parents=True, exist_ok=True)
         plot_adversarial_examples(
             x_clean=x_sub,
             x_adv=x_adv,
@@ -329,7 +336,7 @@ def _run_one_cell(
             eps=task["eps"],
             class_names=EUROSAT_CLASSES,
             attack_name=task["attack"],
-            save_path=state["fig_dir"] / f"{prefix}_examples_eps{round(task['eps']*255):02d}.png",
+            save_path=figures_dir / f"phase1_eurosat_examples_eps{round(task['eps']*255):02d}.png",
         )
 
     return row
@@ -473,43 +480,50 @@ def main() -> None:
     finally:
         sc.stop()
 
-    # ── save raw per-subset results CSV ──────────────────────────────────────
+    # ── save raw / summary / plots, one results/<model>/<attack>/ folder per
+    #    attack — same layout run_eurosat.py writes to ─────────────────────
     raw_df = pd.DataFrame(rows)
     raw_df.insert(1, "model",   model_name)
     raw_df.insert(2, "dataset", "EuroSAT")
     raw_df = raw_df[["attack", "model", "dataset"] +
                      [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
 
-    tables_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "tables"
-    tables_dir.mkdir(parents=True, exist_ok=True)
-    fig_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "figures"
-
-    raw_csv_path = tables_dir / f"phase1_{attacks_slug}_eurosat_{model_name}_raw.csv"
-    raw_df.to_csv(raw_csv_path, index=False)
-    log.info(f"Raw per-subset results ({len(raw_df)} rows) saved -> {raw_csv_path}")
-
-    # ── aggregate the repeats per (attack, ε) into mean / std / 95% CI ──────
-    summary_df = summarise_metrics_by_group(
-        raw_df, group_cols=["attack", "eps", "eps_over_255"], metric_cols=METRIC_COLS,
-    )
-    summary_df.insert(1, "model",   model_name)
-    summary_df.insert(2, "dataset", "EuroSAT")
-
-    summary_csv_path = tables_dir / f"phase1_{attacks_slug}_eurosat_{model_name}_summary.csv"
-    summary_df.to_csv(summary_csv_path, index=False)
-    log.info(f"Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
-
-    # ── accuracy vs ε plots (mean ± 95% CI, one per attack) ─────────────────
     import matplotlib
     matplotlib.use("Agg")
     from utils.visualization import plot_accuracy_vs_eps
 
-    for attack_name, df_attack in summary_df.groupby("attack"):
-        plot_accuracy_vs_eps(
-            df=df_attack.sort_values("eps").reset_index(drop=True),
-            title=f"Phase 1 — {attack_name}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
-            save_path=fig_dir / f"phase1_{attack_name.lower().replace('-', '').replace('&', '')}_accuracy_vs_eps_eurosat.png",
+    results_root = REPO_ROOT / cfg["paths"]["results_dir"]
+    summary_frames: list[pd.DataFrame] = []
+    for attack_display, attack_raw_df in raw_df.groupby("attack", sort=False):
+        attack_key = ATTACK_DISPLAY_TO_KEY[attack_display]
+        tables_dir  = results_root / model_name / attack_key / "tables"
+        figures_dir = results_root / model_name / attack_key / "figures"
+        tables_dir.mkdir(parents=True, exist_ok=True)
+        figures_dir.mkdir(parents=True, exist_ok=True)
+
+        raw_csv_path = tables_dir / "raw.csv"
+        attack_raw_df.to_csv(raw_csv_path, index=False)
+        log.info(f"Raw per-subset results ({len(attack_raw_df)} rows) saved -> {raw_csv_path}")
+
+        # ── aggregate the repeats per ε into mean / std / 95% CI ────────────
+        attack_summary_df = summarise_metrics_by_group(
+            attack_raw_df, group_cols=["attack", "eps", "eps_over_255"], metric_cols=METRIC_COLS,
         )
+        attack_summary_df.insert(1, "model",   model_name)
+        attack_summary_df.insert(2, "dataset", "EuroSAT")
+
+        summary_csv_path = tables_dir / "summary.csv"
+        attack_summary_df.to_csv(summary_csv_path, index=False)
+        log.info(f"Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
+
+        plot_accuracy_vs_eps(
+            df=attack_summary_df.sort_values("eps").reset_index(drop=True),
+            title=f"Phase 1 — {attack_display}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
+            save_path=figures_dir / "accuracy_vs_eps.png",
+        )
+        summary_frames.append(attack_summary_df)
+
+    summary_df = pd.concat(summary_frames, ignore_index=True)
 
     # ── summary table ────────────────────────────────────────────────────────
     log.info("\n" + "=" * 60)
