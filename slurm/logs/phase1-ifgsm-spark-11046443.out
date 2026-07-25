@@ -1,0 +1,25 @@
+19:13:34  INFO      ============================================================
+19:13:34  INFO      Phase 1 White-box (Spark) — ifgsm × vgg16_bn × EuroSAT
+19:13:34  INFO        eval pool:     full held-out test split
+19:13:34  INFO        n_repeats:     30
+19:13:34  INFO        subset_size:   1000
+19:13:34  INFO        batch_size:    128
+19:13:34  INFO        seed:          42
+19:13:34  INFO      ============================================================
+19:13:34  INFO      Built 120 (attack, ε, subset) tasks
+19:27:34  INFO      All 120 tasks completed in 838.9s wall-clock
+19:27:35  INFO      Raw per-subset results (120 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/ifgsm/tables/raw.csv
+19:27:35  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/ifgsm/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/ifgsm/figures/accuracy_vs_eps.png
+19:27:35  INFO      
+============================================================
+19:27:35  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+19:27:35  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR    img/s
+I-FGSM           2     0.9952   0.0932 0.9104 275.6167
+I-FGSM           4     0.9952   0.0511 0.9527 278.1933
+I-FGSM           8     0.9952   0.0227 0.9812 277.0733
+I-FGSM          16     0.9952   0.0200 0.9840 276.9200
+19:27:35  INFO      ============================================================
+19:27:35  INFO      Phase 1 EuroSAT (ifgsm, Spark) complete.
+19:27:35  INFO      Closing down clientserver connection

@@ -1,0 +1,39 @@
+19:03:51  INFO      ============================================================
+19:03:51  INFO      EuroSAT fine-tuning — mobilenet_v2
+19:03:51  INFO        device:        cuda
+19:03:51  INFO        epochs:        15
+19:03:51  INFO        batch_size:    64
+19:03:51  INFO        optimizer:     sgd  lr=0.01  momentum=0.9  weight_decay=0.0005
+19:03:51  INFO        lr_schedule:   cosine
+19:03:51  INFO        augment:       True
+19:03:51  INFO        test_fraction: 0.2
+19:03:51  INFO        seed:          42
+19:03:51  INFO      ============================================================
+19:03:51  INFO      Loading EuroSAT (stratified split, first run downloads ~90 MB) …
+19:03:51  INFO        train: 14554 images   test: 3639 images
+19:03:51  INFO      Building ImageNet-pretrained 'mobilenetv2_100' with a 10-way head
+19:03:51  INFO      Loading pretrained weights from Hugging Face hub (timm/mobilenetv2_100.ra_in1k)
+19:03:51  INFO      HTTP Request: HEAD https://huggingface.co/timm/mobilenetv2_100.ra_in1k/resolve/main/model.safetensors "HTTP/1.1 302 Found"
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+19:03:51  WARNING   Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+19:03:53  INFO      [timm/mobilenetv2_100.ra_in1k] Safe alternative available for 'pytorch_model.bin' (as 'model.safetensors'). Loading weights using safetensors.
+19:03:54  INFO      Missing keys (classifier.weight, classifier.bias) discovered while loading pretrained weights. This is expected if model is being adapted.
+19:03:54  INFO        Model params: 2,236,682
+19:03:59  INFO        epoch  1/15  train_loss=0.4874  train_acc=85.60%  lr=0.00989
+19:04:02  INFO        epoch  2/15  train_loss=0.1773  train_acc=94.14%  lr=0.00957
+19:04:06  INFO        epoch  3/15  train_loss=0.1286  train_acc=95.58%  lr=0.00905
+19:04:10  INFO        epoch  4/15  train_loss=0.1018  train_acc=96.43%  lr=0.00835
+19:04:14  INFO        epoch  5/15  train_loss=0.0796  train_acc=97.24%  lr=0.00750
+19:04:17  INFO        epoch  6/15  train_loss=0.0689  train_acc=97.68%  lr=0.00655
+19:04:21  INFO        epoch  7/15  train_loss=0.0642  train_acc=97.86%  lr=0.00552
+19:04:24  INFO        epoch  8/15  train_loss=0.0590  train_acc=97.95%  lr=0.00448
+19:04:28  INFO        epoch  9/15  train_loss=0.0513  train_acc=98.29%  lr=0.00345
+19:04:32  INFO        epoch 10/15  train_loss=0.0447  train_acc=98.45%  lr=0.00250
+19:04:36  INFO        epoch 11/15  train_loss=0.0442  train_acc=98.61%  lr=0.00165
+19:04:39  INFO        epoch 12/15  train_loss=0.0434  train_acc=98.56%  lr=0.00095
+19:04:43  INFO        epoch 13/15  train_loss=0.0383  train_acc=98.69%  lr=0.00043
+19:04:47  INFO        epoch 14/15  train_loss=0.0347  train_acc=98.73%  lr=0.00011
+19:04:51  INFO        epoch 15/15  train_loss=0.0385  train_acc=98.68%  lr=0.00000
+19:04:51  INFO      Fine-tuning complete in 0.9 min — test (clean) accuracy: 98.93%
+19:04:51  INFO      Checkpoint saved -> /users/acs25ra/dissertation/testing-neural-networks/models/checkpoints/mobilenet_v2_eurosat.pt
+19:04:51  INFO      Recipe + accuracy record saved -> /users/acs25ra/dissertation/testing-neural-networks/results/tables/finetune_mobilenet_v2_eurosat.json

@@ -1,0 +1,38 @@
+18:47:19  INFO      ============================================================
+18:47:19  INFO      EuroSAT fine-tuning — vgg16_bn
+18:47:19  INFO        device:        cuda
+18:47:19  INFO        epochs:        15
+18:47:19  INFO        batch_size:    64
+18:47:19  INFO        optimizer:     sgd  lr=0.01  momentum=0.9  weight_decay=0.0005
+18:47:19  INFO        lr_schedule:   cosine
+18:47:19  INFO        augment:       True
+18:47:19  INFO        test_fraction: 0.2
+18:47:19  INFO        seed:          42
+18:47:19  INFO      ============================================================
+18:47:19  INFO      Loading EuroSAT (stratified split, first run downloads ~90 MB) …
+18:47:19  INFO        train: 14554 images   test: 3639 images
+18:47:19  INFO      Building ImageNet-pretrained 'vgg16_bn' with a 10-way head
+18:47:20  INFO      Loading pretrained weights from Hugging Face hub (timm/vgg16_bn.tv_in1k)
+18:47:20  INFO      HTTP Request: GET https://huggingface.co/api/agent-harnesses "HTTP/1.1 200 OK"
+18:47:21  INFO      HTTP Request: HEAD https://huggingface.co/timm/vgg16_bn.tv_in1k/resolve/main/model.safetensors "HTTP/1.1 302 Found"
+18:47:35  INFO      [timm/vgg16_bn.tv_in1k] Safe alternative available for 'pytorch_model.bin' (as 'model.safetensors'). Loading weights using safetensors.
+18:47:36  INFO      Missing keys (head.fc.weight, head.fc.bias) discovered while loading pretrained weights. This is expected if model is being adapted.
+18:47:36  INFO        Model params: 134,309,962
+18:47:51  INFO        epoch  1/15  train_loss=0.2640  train_acc=91.97%  lr=0.00989
+18:47:58  INFO        epoch  2/15  train_loss=0.0876  train_acc=97.35%  lr=0.00957
+18:48:04  INFO        epoch  3/15  train_loss=0.0790  train_acc=97.60%  lr=0.00905
+18:48:11  INFO        epoch  4/15  train_loss=0.0494  train_acc=98.56%  lr=0.00835
+18:48:17  INFO        epoch  5/15  train_loss=0.0447  train_acc=98.58%  lr=0.00750
+18:48:24  INFO        epoch  6/15  train_loss=0.0386  train_acc=98.80%  lr=0.00655
+18:48:31  INFO        epoch  7/15  train_loss=0.0344  train_acc=99.00%  lr=0.00552
+18:48:37  INFO        epoch  8/15  train_loss=0.0233  train_acc=99.22%  lr=0.00448
+18:48:44  INFO        epoch  9/15  train_loss=0.0244  train_acc=99.26%  lr=0.00345
+18:48:50  INFO        epoch 10/15  train_loss=0.0162  train_acc=99.50%  lr=0.00250
+18:48:57  INFO        epoch 11/15  train_loss=0.0168  train_acc=99.47%  lr=0.00165
+18:49:03  INFO        epoch 12/15  train_loss=0.0133  train_acc=99.63%  lr=0.00095
+18:49:10  INFO        epoch 13/15  train_loss=0.0103  train_acc=99.65%  lr=0.00043
+18:49:16  INFO        epoch 14/15  train_loss=0.0109  train_acc=99.63%  lr=0.00011
+18:49:23  INFO        epoch 15/15  train_loss=0.0088  train_acc=99.75%  lr=0.00000
+18:49:23  INFO      Fine-tuning complete in 1.8 min — test (clean) accuracy: 99.51%
+18:49:24  INFO      Checkpoint saved -> /users/acs25ra/dissertation/testing-neural-networks/models/checkpoints/vgg16_bn_eurosat.pt
+18:49:24  INFO      Recipe + accuracy record saved -> /users/acs25ra/dissertation/testing-neural-networks/results/tables/finetune_vgg16_bn_eurosat.json

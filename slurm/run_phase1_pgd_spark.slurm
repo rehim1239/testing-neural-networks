@@ -44,7 +44,7 @@ ATTACKS="pgd"
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=resnet18
+MODEL=vgg16_bn
 
 N_REPEATS=30
 SUBSET_SIZE=1000

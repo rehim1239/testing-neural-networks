@@ -1,0 +1,19 @@
+{
+  "model": "mobilenet_v2",
+  "dataset": "EuroSAT",
+  "seed": 42,
+  "epochs": 15,
+  "batch_size": 64,
+  "optimizer": "sgd",
+  "lr": 0.01,
+  "momentum": 0.9,
+  "weight_decay": 0.0005,
+  "lr_schedule": "cosine",
+  "augment": true,
+  "test_fraction": 0.2,
+  "n_train": 14554,
+  "n_test": 3639,
+  "test_loss": 0.0317,
+  "clean_accuracy": 0.9893,
+  "train_time_min": 0.95
+}

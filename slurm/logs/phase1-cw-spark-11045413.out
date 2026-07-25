@@ -7,3 +7,16 @@
 14:49:36  INFO        seed:          42
 14:49:36  INFO      ============================================================
 14:49:36  INFO      Built 5 (attack, ε, subset) tasks
+17:52:50  INFO      All 5 tasks completed in 10993.5s wall-clock
+17:52:51  INFO      Raw per-subset results (5 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/cw/tables/raw.csv
+17:52:51  INFO      Aggregated summary (mean ± 95% CI over 5 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/cw/figures/accuracy_vs_eps.png
+17:52:51  INFO      
+============================================================
+17:52:51  INFO      SUMMARY (mean ± 95% CI over 5 repeats)
+17:52:51  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.0002   0.0732 0.0000 0.5000
+17:52:51  INFO      ============================================================
+17:52:51  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+17:52:51  INFO      Closing down clientserver connection
