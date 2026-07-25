@@ -296,6 +296,22 @@ def _run_one_cell(
     row["subset_seed"] = subset["seed"]
     row["executor_device"] = state["device"]
 
+    # Checkpoint this task's row to its own file immediately — main()'s
+    # .collect() doesn't return (and nothing else touches disk) until every
+    # task in the job finishes, so without this a crash/preemption/wall-time
+    # kill loses 100% of the job's compute, not just the unfinished part.
+    # One file per task, not a shared/appended one, so concurrent GPU
+    # workers never contend for the same file. If main() completes
+    # normally these are superseded by the real raw.csv it writes; if not,
+    # concat tables_dir/_checkpoints/*.csv to recover whatever finished.
+    ckpt_dir = REPO_ROOT / cfg["paths"]["results_dir"] / "tables" / "_checkpoints"
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    ckpt_name = (
+        f"{task['attack'].replace('&', '').replace('-', '')}"
+        f"_eps{round(task['eps']*255):02d}_subset{task['subset_idx']:02d}.csv"
+    )
+    pd.DataFrame([row]).to_csv(ckpt_dir / ckpt_name, index=False)
+
     # One illustrative example grid per (attack, ε), from subset 0 only —
     # not all n_repeats, to avoid 240 near-duplicate figures.
     if task["subset_idx"] == 0:
