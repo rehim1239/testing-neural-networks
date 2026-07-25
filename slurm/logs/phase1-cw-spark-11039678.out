@@ -1,0 +1,9 @@
+14:01:35  INFO      ============================================================
+14:01:35  INFO      Phase 1 White-box (Spark) — cw × resnet18 × EuroSAT
+14:01:35  INFO        eval pool:     full held-out test split
+14:01:35  INFO        n_repeats:     5
+14:01:35  INFO        subset_size:   1000
+14:01:35  INFO        batch_size:    128
+14:01:35  INFO        seed:          42
+14:01:35  INFO      ============================================================
+14:01:35  INFO      Built 5 (attack, ε, subset) tasks

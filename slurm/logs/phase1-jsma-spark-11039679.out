@@ -1,0 +1,22 @@
+03:41:22  INFO      ============================================================
+03:41:22  INFO      Phase 1 White-box (Spark) — jsma × resnet18 × EuroSAT
+03:41:22  INFO        eval pool:     full held-out test split
+03:41:22  INFO        n_repeats:     30
+03:41:22  INFO        subset_size:   1000
+03:41:22  INFO        batch_size:    128
+03:41:22  INFO        seed:          42
+03:41:22  INFO      ============================================================
+03:41:22  INFO      Built 30 (attack, ε, subset) tasks
+05:12:26  INFO      All 30 tasks completed in 5462.9s wall-clock
+05:12:27  INFO      Raw per-subset results (30 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/tables/phase1_jsma_eurosat_resnet18_raw.csv
+05:12:27  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/tables/phase1_jsma_eurosat_resnet18_summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/figures/phase1_jsma_accuracy_vs_eps_eurosat.png
+05:12:27  INFO      
+============================================================
+05:12:27  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+05:12:27  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.0004   0.1086 0.3333 5.6267
+05:12:27  INFO      ============================================================
+05:12:27  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+05:12:27  INFO      Closing down clientserver connection
