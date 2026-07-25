@@ -1,5 +1,5 @@
 """
-Phase 1 white-box — FGSM / I-FGSM / C&W on EuroSAT, parallelized across GPUs with PySpark.
+Phase 1 white-box — FGSM / I-FGSM / C&W / JSMA on EuroSAT, parallelized across GPUs with PySpark.
 
 Same repeated sub-sampling protocol as run_eurosat.py (Experimental
 Design §4.1): every (attack, ε, subset) cell — e.g. 2 attacks × 4 ε ×
@@ -86,7 +86,7 @@ METRIC_COLS = [
 ]
 
 # Attacks this Spark driver knows how to build tasks/cells for.
-SUPPORTED_ATTACKS = ("fgsm", "ifgsm", "cw")
+SUPPORTED_ATTACKS = ("fgsm", "ifgsm", "cw", "jsma")
 
 # Populated once per Spark executor process by `_get_worker_state`, and
 # reused by every task PySpark subsequently routes to that same process.
@@ -238,6 +238,7 @@ def _run_one_cell(
     from attacks.white_box.cw import CWL2Attack
     from attacks.white_box.fgsm import FGSMAttack
     from attacks.white_box.ifgsm import IFGSMAttack
+    from attacks.white_box.jsma import JSMAAttack
     from utils.metrics import summarise_attack
     from utils.visualization import EUROSAT_CLASSES, plot_adversarial_examples
 
@@ -256,7 +257,7 @@ def _run_one_cell(
         attack = IFGSMAttack(
             classifier, eps=task["eps"], max_iter=task["max_iter"], batch_size=state["batch_size"],
         )
-    else:  # C&W — no eps budget, params come straight from config
+    elif task["attack"] == "C&W":  # no eps budget, params come straight from config
         cw_cfg = cfg["attacks"]["cw"]
         attack = CWL2Attack(
             classifier,
@@ -265,6 +266,14 @@ def _run_one_cell(
             learning_rate=cw_cfg["learning_rate"],
             binary_search_steps=cw_cfg.get("binary_search_steps", 9),
             initial_const=cw_cfg.get("initial_const", 0.01),
+            batch_size=state["batch_size"],
+        )
+    else:  # JSMA — no eps budget either, params come straight from config
+        jsma_cfg = cfg["attacks"]["jsma"]
+        attack = JSMAAttack(
+            classifier,
+            theta=jsma_cfg.get("theta", 0.1),
+            gamma=jsma_cfg.get("gamma", 1.0),
             batch_size=state["batch_size"],
         )
 
@@ -294,6 +303,7 @@ def _run_one_cell(
             "FGSM":   "phase1_fgsm_eurosat",
             "I-FGSM": "phase1_ifgsm_eurosat",
             "C&W":    "phase1_cw_eurosat",
+            "JSMA":   "phase1_jsma_eurosat",
         }[task["attack"]]
         plot_adversarial_examples(
             x_clean=x_sub,
@@ -340,6 +350,11 @@ def build_tasks(cfg: dict, n_repeats: int, attacks: list[str]) -> list[dict]:
         for subset_idx in range(n_repeats):
             tasks.append({"attack": "C&W", "eps": 0.0, "max_iter": None, "subset_idx": subset_idx})
 
+    if "jsma" in attacks:
+        # JSMA has no eps budget either (L0-style theta/gamma instead).
+        for subset_idx in range(n_repeats):
+            tasks.append({"attack": "JSMA", "eps": 0.0, "max_iter": None, "subset_idx": subset_idx})
+
     return tasks
 
 
@@ -367,6 +382,14 @@ def parse_args() -> argparse.Namespace:
         help="Override config attacks.cw.binary_search_steps "
              "(total per-batch iters = this * cw_max_iter — the main C&W cost knob)",
     )
+    p.add_argument(
+        "--jsma_theta", type=float, default=None,
+        help="Override config attacks.jsma.theta (per-pixel perturbation size per step)",
+    )
+    p.add_argument(
+        "--jsma_gamma", type=float, default=None,
+        help="Override config attacks.jsma.gamma (max fraction of pixels JSMA may touch)",
+    )
     return p.parse_args()
 
 
@@ -386,6 +409,10 @@ def main() -> None:
         cfg["attacks"]["cw"]["max_iter"] = args.cw_max_iter
     if args.cw_binary_search_steps is not None:
         cfg["attacks"]["cw"]["binary_search_steps"] = args.cw_binary_search_steps
+    if args.jsma_theta is not None:
+        cfg["attacks"]["jsma"]["theta"] = args.jsma_theta
+    if args.jsma_gamma is not None:
+        cfg["attacks"]["jsma"]["gamma"] = args.jsma_gamma
 
     attacks_to_run = (
         [a.strip().lower() for a in args.attacks.split(",")]
