@@ -178,7 +178,8 @@ def _get_worker_state(
     sys.path.insert(0, str(REPO_ROOT))
     from attacks.white_box.fgsm import build_art_classifier
     from models.model_loader import load_eurosat_model
-    from utils.datasets import get_eurosat_loaders, loader_to_numpy
+    from utils.datasets import classes_from_loader, get_eurosat_loaders, loader_to_numpy
+    from utils.sanity import assert_clean_accuracy, load_finetune_record
 
     if torch.cuda.is_available():
         num_gpus = int(os.environ.get("PHASE1_GPU_COUNT", "1"))
@@ -208,7 +209,9 @@ def _get_worker_state(
         x_pool, y_pool, subset_size=subset_size, n_repeats=n_repeats, master_seed=seed,
     )
 
-    model = load_eurosat_model(model_name, ckpt_dir, device)
+    model = load_eurosat_model(
+        model_name, ckpt_dir, device, expected_classes=classes_from_loader(test_loader),
+    )
     classifier = build_art_classifier(
         model=model,
         mean=tuple(ds_cfg["mean"]),
@@ -218,11 +221,24 @@ def _get_worker_state(
         device=device,
     )
 
+    # Check clean accuracy here, during worker setup, rather than leaving it to
+    # whichever cell runs first: an executor that fails now costs seconds, while
+    # a C&W task that fails at the end costs its full 30+ minutes. The result is
+    # cached into clean_preds, so this costs nothing — subset 0's cell would
+    # have computed it anyway.
+    clean_preds_0 = np.argmax(classifier.predict(subsets[0]["x"]), axis=1)
+    ft_record = load_finetune_record(model_name, REPO_ROOT, cfg["paths"]["results_dir"])
+    assert_clean_accuracy(
+        measured=float(np.mean(subsets[0]["y"] == clean_preds_0)),
+        expected=ft_record.get("clean_accuracy") if ft_record else None,
+        context=f"{model_name} / EuroSAT, worker on {device}, subset 0",
+    )
+
     _WORKER_STATE.update({
         "device": device,
         "classifier": classifier,
         "subsets": subsets,
-        "clean_preds": {},  # subset_idx -> np.ndarray, filled lazily on first use
+        "clean_preds": {0: clean_preds_0},  # subset_idx -> np.ndarray, rest filled lazily
         "batch_size": p1_cfg["batch_size"],
     })
     log.info(f"[worker] state initialised on device={device}")

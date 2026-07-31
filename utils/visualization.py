@@ -12,16 +12,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+# EuroSAT class names for image grids, re-exported from utils.datasets, which
+# owns the canonical ordering and checks the on-disk dataset against it — the
+# names shown on a figure must come from the same list the labels are indexed
+# by, or the grids quietly mislabel every tile.
+from utils.datasets import EUROSAT_CLASSES  # noqa: F401  (re-export)
+
 # CIFAR-10 class names for image grids
 CIFAR10_CLASSES = [
     "airplane", "automobile", "bird", "cat", "deer",
     "dog", "frog", "horse", "ship", "truck",
-]
-
-# EuroSAT class names for image grids (alphabetical — matches ImageFolder indexing)
-EUROSAT_CLASSES = [
-    "AnnualCrop", "Forest", "HerbaceousVegetation", "Highway", "Industrial",
-    "Pasture", "PermanentCrop", "Residential", "River", "SeaLake",
 ]
 
 

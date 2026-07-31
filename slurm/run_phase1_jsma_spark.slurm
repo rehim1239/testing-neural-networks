@@ -63,6 +63,11 @@ mkdir -p slurm/logs results/tables results/figures
 # nodes have no internet access. Pre-populate ./data once, e.g. from a login
 # node, before submitting this job:
 #     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
+#
+# Then verify it, once per machine, before submitting anything: a partial
+# download/copy renumbers the ImageFolder class indices and a model fine-tuned
+# elsewhere silently scores ~0%, which shows up as ASR=0.0 across a whole sweep:
+#     python experiments/phase1_whitebox/verify_environment.py
 
 # ── Locate the pip-installed Spark distribution (no separate module needed) ─
 export PYSPARK_PYTHON="$(command -v python)"
@@ -91,6 +96,7 @@ mkdir -p "$PHASE1_GPU_LOCK_DIR"
 spark-submit \
     --master "local[$GPUS_PER_NODE]" \
     --conf spark.python.worker.reuse=true \
+    --conf spark.task.maxFailures=1 \
     --conf spark.driver.memory=16g \
     --conf spark.local.dir="$SPARK_LOCAL_DIR" \
     experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \

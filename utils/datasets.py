@@ -66,6 +66,120 @@ def get_cifar10_loaders(
 EUROSAT_MEAN = (0.3444, 0.3803, 0.4078)
 EUROSAT_STD  = (0.2028, 0.1370, 0.1152)
 
+# Canonical EuroSAT class list, in the alphabetical order ImageFolder assigns
+# indices in. This is the single source of truth for the mapping between a
+# label integer and a class — utils/visualization.py re-exports it for figure
+# labels, and verify_eurosat_dataset() checks the on-disk dataset against it.
+#
+# It matters because a checkpoint's output indices are fixed at fine-tuning
+# time by whatever ordering ImageFolder saw *then*. If a machine's copy of
+# EuroSAT is missing a class directory, every later class silently shifts down
+# an index, and a model trained elsewhere scores ~0% instead of ~95% — with no
+# error anywhere. That's not hypothetical: a truncated copy on Stanage (missing
+# AnnualCrop and Forest entirely, 193/3000 HerbaceousVegetation) shifted every
+# label by -2 and produced a whole run of clean_acc=0.0, asr=0.0 results.
+EUROSAT_CLASSES = [
+    "AnnualCrop", "Forest", "HerbaceousVegetation", "Highway", "Industrial",
+    "Pasture", "PermanentCrop", "Residential", "River", "SeaLake",
+]
+
+# Published per-class image counts of the EuroSAT RGB release (27 000 total).
+EUROSAT_CLASS_COUNTS = {
+    "AnnualCrop":           3000,
+    "Forest":               3000,
+    "HerbaceousVegetation": 3000,
+    "Highway":              2500,
+    "Industrial":           2500,
+    "Pasture":              2000,
+    "PermanentCrop":        2500,
+    "Residential":          3000,
+    "River":                2500,
+    "SeaLake":              3000,
+}
+EUROSAT_TOTAL_IMAGES = sum(EUROSAT_CLASS_COUNTS.values())  # 27 000
+
+
+class EuroSATDatasetError(RuntimeError):
+    """Raised when the on-disk EuroSAT copy doesn't match the canonical release."""
+
+
+def verify_eurosat_dataset(ds, strict: bool = True) -> dict:
+    """
+    Check a constructed `torchvision.datasets.EuroSAT` against the canonical
+    class list and per-class counts.
+
+    `datasets.EuroSAT` subclasses ImageFolder, so `.root`, `.classes`,
+    `.class_to_idx` and `.targets` are all available here.
+
+    Args:
+        ds:     the dataset to check.
+        strict: raise `EuroSATDatasetError` on any discrepancy. Pass False to
+                collect and return the findings instead (used by
+                experiments/phase1_whitebox/verify_environment.py, which wants
+                to report every problem rather than die on the first).
+
+    Returns:
+        A dict of observed facts: root, classes, class_to_idx, counts (per
+        class name), n_images, and `problems` (list of human-readable strings,
+        empty when the dataset is intact).
+    """
+    counts_by_idx = np.bincount(np.asarray(ds.targets, dtype=int), minlength=len(ds.classes))
+    counts = {name: int(counts_by_idx[i]) for i, name in enumerate(ds.classes)}
+
+    problems: list[str] = []
+
+    if list(ds.classes) != EUROSAT_CLASSES:
+        missing = [c for c in EUROSAT_CLASSES if c not in ds.classes]
+        unexpected = [c for c in ds.classes if c not in EUROSAT_CLASSES]
+        problems.append(
+            f"class list mismatch: found {len(ds.classes)} classes {list(ds.classes)}, "
+            f"expected {len(EUROSAT_CLASSES)} {EUROSAT_CLASSES}"
+        )
+        if missing:
+            problems.append(f"missing class director{'y' if len(missing) == 1 else 'ies'}: {missing}")
+        if unexpected:
+            problems.append(f"unexpected class director{'y' if len(unexpected) == 1 else 'ies'}: {unexpected}")
+
+    short = {
+        name: (counts[name], EUROSAT_CLASS_COUNTS[name])
+        for name in ds.classes
+        if name in EUROSAT_CLASS_COUNTS and counts[name] != EUROSAT_CLASS_COUNTS[name]
+    }
+    if short:
+        problems.append(
+            "incomplete class director" + ("y" if len(short) == 1 else "ies") + ": "
+            + ", ".join(f"{n} has {a}/{e} images" for n, (a, e) in short.items())
+        )
+
+    n_images = int(counts_by_idx.sum())
+    if n_images != EUROSAT_TOTAL_IMAGES:
+        problems.append(f"total image count is {n_images}, expected {EUROSAT_TOTAL_IMAGES}")
+
+    facts = {
+        "root":         str(getattr(ds, "root", "?")),
+        "classes":      list(ds.classes),
+        "class_to_idx": dict(ds.class_to_idx),
+        "counts":       counts,
+        "n_images":     n_images,
+        "problems":     problems,
+    }
+
+    if problems and strict:
+        raise EuroSATDatasetError(
+            f"The EuroSAT copy at {facts['root']} is not the canonical release:\n  - "
+            + "\n  - ".join(problems)
+            + "\n\nClass indices come from directory order, so a missing or partial class "
+              "directory silently renumbers every class after it — a model fine-tuned against "
+              "the full dataset will then score ~0% here instead of ~95%. Delete the tree and "
+              "re-download it (on a machine with internet access — cluster compute nodes "
+              "usually have none):\n"
+              "    rm -rf <data_dir>/eurosat\n"
+              "    python -c \"from utils.datasets import get_eurosat_loaders; "
+              "get_eurosat_loaders(data_dir='<data_dir>')\"\n"
+              "Then re-check with: python experiments/phase1_whitebox/verify_environment.py"
+        )
+    return facts
+
 # Raw transform: tensor only, no normalisation — matches the CIFAR-10 convention
 # so every perturbation budget is expressed in the same [0, 1] pixel space.
 _EUROSAT_EVAL_TRANSFORM = transforms.Compose([transforms.ToTensor()])
@@ -105,13 +219,20 @@ def get_eurosat_loaders(
     num_workers: int = 2,
     seed: int = 42,
     augment_train: bool = False,
+    verify: bool = True,
 ) -> tuple[DataLoader, DataLoader]:
-   
+
     train_transform = _EUROSAT_TRAIN_TRANSFORM if augment_train else _EUROSAT_EVAL_TRANSFORM
 
     # Two dataset instances (different transforms) over the same fixed split.
     train_full = datasets.EuroSAT(root=data_dir, download=True, transform=train_transform)
     test_full  = datasets.EuroSAT(root=data_dir, download=True, transform=_EUROSAT_EVAL_TRANSFORM)
+
+    # Fail here rather than 6 GPU-hours into an attack sweep — a truncated copy
+    # renumbers the classes and every downstream metric silently becomes noise.
+    # `verify=False` is for deliberately inspecting a known-broken copy.
+    if verify:
+        verify_eurosat_dataset(train_full, strict=True)
 
     targets = np.array(train_full.targets)
     train_idx, test_idx = _eurosat_stratified_split(targets, test_fraction, seed)
@@ -139,6 +260,17 @@ def get_eurosat_loaders(
         pin_memory=True,
     )
     return train_loader, test_loader
+
+
+def classes_from_loader(loader: DataLoader) -> list[str]:
+    """
+    Recover the underlying dataset's class list from a DataLoader, unwrapping
+    however many `Subset` layers the split / num_samples options added.
+    """
+    ds = loader.dataset
+    while not hasattr(ds, "classes"):
+        ds = ds.dataset
+    return list(ds.classes)
 
 
 def loader_to_numpy(loader: DataLoader) -> tuple[np.ndarray, np.ndarray]:

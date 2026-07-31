@@ -32,8 +32,8 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from models.model_loader import build_eurosat_architecture
-from utils.datasets import get_eurosat_loaders
+from models.model_loader import build_eurosat_architecture, write_class_manifest
+from utils.datasets import classes_from_loader, get_eurosat_loaders
 
 # ── logging ──────────────────────────────────────────────────────────────────
 logging.basicConfig(
@@ -156,6 +156,12 @@ def main() -> None:
     )
     log.info(f"  train: {len(train_loader.dataset)} images   test: {len(test_loader.dataset)} images")
 
+    # The class ordering ImageFolder saw here is what fixes the meaning of this
+    # model's output indices forever after; record it so evaluation on another
+    # machine can prove its dataset agrees (see write_class_manifest).
+    classes = classes_from_loader(train_loader)
+    log.info(f"  classes: {len(classes)} — {classes}")
+
     # ── model ────────────────────────────────────────────────────────────────
     model = build_eurosat_architecture(args.model, num_classes=ds_cfg["num_classes"])
     model.to(device)
@@ -196,9 +202,21 @@ def main() -> None:
     torch.save(model.state_dict(), ckpt_path)
     log.info(f"Checkpoint saved -> {ckpt_path}")
 
+    manifest_path = write_class_manifest(
+        args.model, ckpt_dir, classes,
+        n_images=len(train_loader.dataset) + len(test_loader.dataset),
+        n_train=len(train_loader.dataset),
+        n_test=len(test_loader.dataset),
+        seed=seed,
+        test_fraction=ft_cfg["test_fraction"],
+        clean_accuracy=round(test_acc, 4),
+    )
+    log.info(f"Class manifest saved -> {manifest_path}")
+
     record = {
         "model":          args.model,
         "dataset":        "EuroSAT",
+        "classes":        classes,
         "seed":           seed,
         "epochs":         epochs,
         "batch_size":     batch_size,

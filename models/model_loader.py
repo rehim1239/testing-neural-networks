@@ -143,16 +143,75 @@ def build_eurosat_architecture(model_name: str, num_classes: int = 10) -> nn.Mod
     return timm.create_model(timm_name, pretrained=True, num_classes=num_classes)
 
 
+# ── class manifests ──────────────────────────────────────────────────────────
+# A checkpoint's output indices mean whatever ImageFolder's directory ordering
+# meant at fine-tuning time. Nothing in the .pt file records that, so a model
+# trained against one copy of EuroSAT and evaluated against a differently
+# ordered copy scores ~0% with no error raised anywhere. The sidecar written
+# here pins the ordering to the checkpoint so the mismatch becomes an exception
+# instead of a plausible-looking table of zeros.
+
+
+class ClassOrderMismatch(RuntimeError):
+    """Raised when a checkpoint's training class order disagrees with the local dataset."""
+
+
+def class_manifest_path(model_name: str, checkpoint_dir: str | Path) -> Path:
+    """Sidecar path for `model_name`'s class manifest."""
+    return Path(checkpoint_dir) / f"{model_name}_eurosat.classes.json"
+
+
+def write_class_manifest(
+    model_name: str,
+    checkpoint_dir: str | Path,
+    classes: list[str],
+    **extra,
+) -> Path:
+    """Write the class ordering (plus any provenance in `extra`) beside the checkpoint."""
+    import json
+
+    path = class_manifest_path(model_name, checkpoint_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "model":        model_name,
+        "dataset":      "EuroSAT",
+        "classes":      list(classes),
+        "class_to_idx": {name: i for i, name in enumerate(classes)},
+        **extra,
+    }
+    with open(path, "w") as f:
+        json.dump(record, f, indent=2)
+    return path
+
+
+def read_class_manifest(model_name: str, checkpoint_dir: str | Path) -> dict | None:
+    """Read the class manifest for `model_name`, or None if it doesn't exist."""
+    import json
+
+    path = class_manifest_path(model_name, checkpoint_dir)
+    if not path.exists():
+        return None
+    with open(path) as f:
+        return json.load(f)
+
+
 def load_eurosat_model(
     model_name: str,
     checkpoint_dir: str | Path,
     device: str = "cpu",
+    expected_classes: list[str] | None = None,
 ) -> nn.Module:
     """
     Load a fine-tuned EuroSAT checkpoint produced by finetune_eurosat.py.
 
     Unlike load_cifar10_model, this never downloads a substitute — there is
     no published EuroSAT checkpoint, so a missing file is a hard error.
+
+    Args:
+        expected_classes: the class ordering of the dataset this model is about
+            to be evaluated against. When given, it's checked against the
+            checkpoint's class manifest and a disagreement raises
+            `ClassOrderMismatch` rather than producing meaningless metrics.
     """
     if model_name not in _EUROSAT_TIMM_NAMES:
         raise ValueError(
@@ -164,6 +223,26 @@ def load_eurosat_model(
         raise FileNotFoundError(
             f"No fine-tuned EuroSAT checkpoint at {ckpt_path}. Run "
             f"'python experiments/phase1_whitebox/finetune_eurosat.py --model {model_name}' first."
+        )
+
+    manifest = read_class_manifest(model_name, checkpoint_dir)
+    if manifest is None:
+        log.warning(
+            f"No class manifest at {class_manifest_path(model_name, checkpoint_dir)} — this "
+            f"checkpoint predates them, so its class ordering can't be verified against the "
+            f"local dataset. Generate one on a machine with a verified full EuroSAT copy: "
+            f"python experiments/phase1_whitebox/verify_environment.py --model {model_name} "
+            f"--write-manifest"
+        )
+    elif expected_classes is not None and list(manifest["classes"]) != list(expected_classes):
+        raise ClassOrderMismatch(
+            f"'{model_name}' was fine-tuned against a different EuroSAT class ordering than the "
+            f"dataset it's about to be evaluated on — every label would be renumbered and the "
+            f"results would be meaningless.\n"
+            f"  checkpoint ({len(manifest['classes'])} classes): {manifest['classes']}\n"
+            f"  local data ({len(expected_classes)} classes): {list(expected_classes)}\n"
+            f"Usually this means the local copy of EuroSAT is incomplete. Check it with: "
+            f"python experiments/phase1_whitebox/verify_environment.py --model {model_name}"
         )
 
     log.info(f"Loading local checkpoint: {ckpt_path}")

@@ -48,9 +48,10 @@ from attacks.white_box.ifgsm import IFGSMAttack
 from attacks.white_box.jsma import JSMAAttack
 from attacks.white_box.pgd import PGDAttack
 from models.model_loader import load_eurosat_model
-from utils.datasets import get_eurosat_loaders, loader_to_numpy
+from utils.datasets import classes_from_loader, get_eurosat_loaders, loader_to_numpy
 from utils.metrics import summarise_attack
 from utils.repeated_sampling import make_repeated_subsets
+from utils.sanity import assert_clean_accuracy, load_finetune_record
 from utils.stats import summarise_metrics_by_group
 from utils.visualization import EUROSAT_CLASSES, plot_accuracy_vs_eps, plot_adversarial_examples
 
@@ -349,6 +350,10 @@ def main() -> None:
     x_pool, y_pool = loader_to_numpy(test_loader)
     log.info(f"  Evaluation pool shape: {x_pool.shape}  labels: {y_pool.shape}")
 
+    # The ordering these labels are indexed by — checked against the
+    # checkpoint's manifest below, since a mismatch renumbers every class.
+    dataset_classes = classes_from_loader(test_loader)
+
     # ── draw the 30 fixed repeated subsets ONCE — reused across every attack
     #    and ε so the repeats are paired (design §4.1) ───────────────────────
     subsets = make_repeated_subsets(
@@ -364,7 +369,7 @@ def main() -> None:
     # ── load fine-tuned model ────────────────────────────────────────────────
     log.info(f"Loading fine-tuned {model_name} (EuroSAT) …")
     ckpt_dir = REPO_ROOT / cfg["paths"]["checkpoint_dir"]
-    model = load_eurosat_model(model_name, ckpt_dir, device)
+    model = load_eurosat_model(model_name, ckpt_dir, device, expected_classes=dataset_classes)
 
     n_params = sum(p.numel() for p in model.parameters())
     log.info(f"  Model params: {n_params:,}")
@@ -388,6 +393,16 @@ def main() -> None:
     log.info(
         f"  Clean accuracy: {np.mean(clean_accs)*100:.2f}% ± {np.std(clean_accs)*100:.2f}%  "
         f"({time.perf_counter()-t0:.1f}s)"
+    )
+
+    # Last gate before the sweep: a C&W or JSMA run is hours of GPU time, and a
+    # setup that scores ~0% here produces a full set of CSVs whose ASR is 0.0 no
+    # matter how well the attack worked.
+    ft_record = load_finetune_record(model_name, REPO_ROOT, cfg["paths"]["results_dir"])
+    assert_clean_accuracy(
+        measured=float(np.mean(clean_accs)),
+        expected=ft_record.get("clean_accuracy") if ft_record else None,
+        context=f"{model_name} / EuroSAT",
     )
 
     # Every attack gets its own results/<model>/<attack>/{tables,figures}/

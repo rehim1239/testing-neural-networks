@@ -116,19 +116,47 @@ pip install -r requirements.txt
 # CIFAR-10 — auto-downloaded by torchvision
 python -c "import torchvision; torchvision.datasets.CIFAR10('./data', download=True)"
 
-# EuroSAT — download to ./data/EuroSAT/
+# EuroSAT — auto-downloaded by torchvision into ./data/eurosat/2750/
 # https://github.com/phelber/EuroSAT
+python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
 ```
 
 > **Stanage note:** Pre-download datasets and checkpoints on the login node.  
 > Compute nodes have no internet access.  
 > Store datasets in `/mnt/parscratch/users/$USER/data/`.
 
-### 3. Download model checkpoints
+### 3. Verify the setup — before running anything on a new machine
+
+```bash
+python experiments/phase1_whitebox/verify_environment.py --model resnet18
+```
+
+Run this once per machine (new cluster, fresh Colab runtime, new scratch filesystem). It exits
+non-zero and lists the problem if this machine can't produce valid results.
+
+It exists because of a failure that is otherwise completely silent. EuroSAT class indices come
+from `ImageFolder`'s directory ordering, so a **partial** download or copy renumbers every class
+after the gap. A model fine-tuned elsewhere then scores ~0% instead of ~95% — not ~10%, because
+the labels are shifted rather than random — and since ASR is only defined over correctly-classified
+clean images, every attack in the sweep reports `ASR = 0.0` while appearing to run perfectly.
+
+That is exactly what happened here: a truncated copy on Stanage (18,193 of 27,000 images —
+`AnnualCrop` and `Forest` absent, `HerbaceousVegetation` at 193/3000) shifted every label by −2 and
+invalidated a full set of C&W and JSMA runs. `utils/datasets.py` and the runners now refuse to
+start in that state, and each checkpoint carries a `*_eurosat.classes.json` manifest recording the
+class ordering it was fine-tuned against.
+
+### 4. Download model checkpoints
 
 Pre-trained torchvision checkpoints are downloaded automatically on first use. For reproducibility, pin the torchvision version in `requirements.txt`.
 
-### 4. Configure
+EuroSAT has no published checkpoints — each is produced by `experiments/phase1_whitebox/finetune_eurosat.py`, which also writes the class manifest the checks above rely on. For a checkpoint that predates manifests, generate one on a machine whose dataset verifies clean:
+
+```bash
+python experiments/phase1_whitebox/verify_environment.py --model resnet18 --write-manifest
+```
+
+### 5. Configure
 
 Edit `config/config.yaml` to set paths, ε values, batch sizes, and random seeds before running experiments.
 

@@ -33,6 +33,11 @@ mkdir -p slurm/logs models/checkpoints results/tables
 # torchvision's EuroSAT loader downloads + extracts on first use, but compute
 # nodes have no internet access. Pre-populate ./data once from a login node:
 #     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
+#
+# Then verify it, once per machine, before submitting anything: a partial
+# download/copy renumbers the ImageFolder class indices and a model fine-tuned
+# elsewhere silently scores ~0%, which shows up as ASR=0.0 across a whole sweep:
+#     python experiments/phase1_whitebox/verify_environment.py
 # before submitting this job.
 
 python experiments/phase1_whitebox/finetune_eurosat.py --model "$MODEL"
