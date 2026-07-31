@@ -50,11 +50,11 @@ ATTACKS="cw"
 # comparable to your Colab s/img numbers. Once you've confirmed the speedup,
 # bump N_REPEATS=30 and the cw_* values back to the config.yaml defaults
 # (9 / 100) for the real full-protocol run.
-N_REPEATS=5
+N_REPEATS=1
 SUBSET_SIZE=1000
 BATCH_SIZE=128
-CW_MAX_ITER=100
-CW_BINARY_SEARCH_STEPS=9
+CW_MAX_ITER=20
+CW_BINARY_SEARCH_STEPS=3
 
 # ── Environment ───────────────────────────────────────────────────────────────
 # GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the

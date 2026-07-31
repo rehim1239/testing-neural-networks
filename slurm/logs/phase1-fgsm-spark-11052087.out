@@ -1,0 +1,25 @@
+04:09:03  INFO      ============================================================
+04:09:03  INFO      Phase 1 White-box (Spark) — fgsm × mobilenet_v2 × EuroSAT
+04:09:03  INFO        eval pool:     full held-out test split
+04:09:03  INFO        n_repeats:     30
+04:09:03  INFO        subset_size:   1000
+04:09:03  INFO        batch_size:    128
+04:09:03  INFO        seed:          42
+04:09:03  INFO      ============================================================
+04:09:03  INFO      Built 120 (attack, ε, subset) tasks
+04:13:25  INFO      All 120 tasks completed in 260.3s wall-clock
+04:13:26  INFO      Raw per-subset results (120 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/fgsm/tables/raw.csv
+04:13:26  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/fgsm/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/fgsm/figures/accuracy_vs_eps.png
+04:13:26  INFO      
+============================================================
+04:13:26  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+04:13:26  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR     img/s
+  FGSM           2     0.9892   0.3627 0.6421 2877.7733
+  FGSM           4     0.9892   0.2945 0.7095 2931.1733
+  FGSM           8     0.9892   0.2007 0.8028 2905.0267
+  FGSM          16     0.9892   0.1768 0.8256 2904.9367
+04:13:26  INFO      ============================================================
+04:13:26  INFO      Phase 1 EuroSAT (fgsm, Spark) complete.
+04:13:26  INFO      Closing down clientserver connection

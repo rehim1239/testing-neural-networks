@@ -1,0 +1,25 @@
+04:13:59  INFO      ============================================================
+04:13:59  INFO      Phase 1 White-box (Spark) — pgd × mobilenet_v2 × EuroSAT
+04:13:59  INFO        eval pool:     full held-out test split
+04:13:59  INFO        n_repeats:     30
+04:13:59  INFO        subset_size:   1000
+04:13:59  INFO        batch_size:    128
+04:13:59  INFO        seed:          42
+04:13:59  INFO      ============================================================
+04:13:59  INFO      Built 120 (attack, ε, subset) tasks
+04:31:49  INFO      All 120 tasks completed in 1069.2s wall-clock
+04:31:50  INFO      Raw per-subset results (120 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/pgd/tables/raw.csv
+04:31:50  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/pgd/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/pgd/figures/accuracy_vs_eps.png
+04:31:50  INFO      
+============================================================
+04:31:50  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+04:31:50  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR    img/s
+   PGD           2     0.9892   0.0115 0.9964 140.7300
+   PGD           4     0.9892   0.0078 0.9999 140.1300
+   PGD           8     0.9892   0.0071 1.0000 141.9700
+   PGD          16     0.9892   0.0053 1.0000 143.4600
+04:31:50  INFO      ============================================================
+04:31:50  INFO      Phase 1 EuroSAT (pgd, Spark) complete.
+04:31:50  INFO      Closing down clientserver connection

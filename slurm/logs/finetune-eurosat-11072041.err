@@ -1,0 +1,39 @@
+01:14:40  INFO      ============================================================
+01:14:40  INFO      EuroSAT fine-tuning — resnet18
+01:14:40  INFO        device:        cuda
+01:14:40  INFO        epochs:        15
+01:14:40  INFO        batch_size:    64
+01:14:40  INFO        optimizer:     sgd  lr=0.01  momentum=0.9  weight_decay=0.0005
+01:14:40  INFO        lr_schedule:   cosine
+01:14:40  INFO        augment:       True
+01:14:40  INFO        test_fraction: 0.2
+01:14:40  INFO        seed:          42
+01:14:40  INFO      ============================================================
+01:14:40  INFO      Loading EuroSAT (stratified split, first run downloads ~90 MB) …
+01:14:41  INFO        train: 14554 images   test: 3639 images
+01:14:41  INFO      Building ImageNet-pretrained 'resnet18' with a 10-way head
+01:14:41  INFO      Loading pretrained weights from Hugging Face hub (timm/resnet18.a1_in1k)
+01:14:41  INFO      HTTP Request: HEAD https://huggingface.co/timm/resnet18.a1_in1k/resolve/main/model.safetensors "HTTP/1.1 302 Found"
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+01:14:41  WARNING   Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+01:14:41  INFO      [timm/resnet18.a1_in1k] Safe alternative available for 'pytorch_model.bin' (as 'model.safetensors'). Loading weights using safetensors.
+01:14:41  INFO      Missing keys (fc.weight, fc.bias) discovered while loading pretrained weights. This is expected if model is being adapted.
+01:14:41  INFO        Model params: 11,181,642
+01:14:49  INFO        epoch  1/15  train_loss=0.5704  train_acc=81.50%  lr=0.00989
+01:14:53  INFO        epoch  2/15  train_loss=0.2257  train_acc=92.48%  lr=0.00957
+01:14:56  INFO        epoch  3/15  train_loss=0.1831  train_acc=93.77%  lr=0.00905
+01:15:00  INFO        epoch  4/15  train_loss=0.1463  train_acc=95.14%  lr=0.00835
+01:15:04  INFO        epoch  5/15  train_loss=0.1278  train_acc=95.67%  lr=0.00750
+01:15:07  INFO        epoch  6/15  train_loss=0.1142  train_acc=96.11%  lr=0.00655
+01:15:11  INFO        epoch  7/15  train_loss=0.1077  train_acc=96.32%  lr=0.00552
+01:15:15  INFO        epoch  8/15  train_loss=0.0940  train_acc=96.85%  lr=0.00448
+01:15:18  INFO        epoch  9/15  train_loss=0.0927  train_acc=96.72%  lr=0.00345
+01:15:22  INFO        epoch 10/15  train_loss=0.0854  train_acc=97.22%  lr=0.00250
+01:15:25  INFO        epoch 11/15  train_loss=0.0772  train_acc=97.43%  lr=0.00165
+01:15:29  INFO        epoch 12/15  train_loss=0.0792  train_acc=97.22%  lr=0.00095
+01:15:33  INFO        epoch 13/15  train_loss=0.0732  train_acc=97.54%  lr=0.00043
+01:15:36  INFO        epoch 14/15  train_loss=0.0723  train_acc=97.57%  lr=0.00011
+01:15:40  INFO        epoch 15/15  train_loss=0.0759  train_acc=97.36%  lr=0.00000
+01:15:41  INFO      Fine-tuning complete in 1.0 min — test (clean) accuracy: 98.32%
+01:15:41  INFO      Checkpoint saved -> /users/acs25ra/dissertation/testing-neural-networks/models/checkpoints/resnet18_eurosat.pt
+01:15:41  INFO      Recipe + accuracy record saved -> /users/acs25ra/dissertation/testing-neural-networks/results/tables/finetune_resnet18_eurosat.json
