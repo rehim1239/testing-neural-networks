@@ -346,6 +346,22 @@ def _run_one_cell(
     )
     pd.DataFrame([row]).to_csv(ckpt_dir / ckpt_name, index=False)
 
+    # Mirrors run_eurosat.py's per-subset line so a Spark run is as watchable as
+    # a serial one. It has to be logged here, from the worker: main()'s
+    # .collect() blocks until every task is done, so the driver has nothing to
+    # print until the whole job finishes — on a 30-repeat C&W sweep that's most
+    # of a day with no sign of progress. Logged after the checkpoint write, so
+    # a line appearing means that subset's result is already on disk.
+    # Subsets complete out of order when GPUS_PER_NODE > 1, hence "subset NN"
+    # rather than a running "N/M" count.
+    log.info(
+        f"    [{task['attack']}] eps={round(task['eps']*255)}/255  "
+        f"subset {task['subset_idx']:02d} of {n_repeats} done: "
+        f"adv_acc={row['adv_acc']*100:.2f}%  asr={row['asr']*100:.2f}%  "
+        f"clean_acc={row['clean_acc']*100:.2f}%  "
+        f"({elapsed:.1f}s, {elapsed / max(len(x_sub), 1):.3f}s/img, {state['device']})"
+    )
+
     # One illustrative example grid per (attack, ε), from subset 0 only —
     # not all n_repeats, to avoid 240 near-duplicate figures.
     if task["subset_idx"] == 0:
