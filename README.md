@@ -118,7 +118,7 @@ python -c "import torchvision; torchvision.datasets.CIFAR10('./data', download=T
 
 # EuroSAT — auto-downloaded by torchvision into ./data/eurosat/2750/
 # https://github.com/phelber/EuroSAT
-python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
+python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data', download=True)"
 ```
 
 > **Stanage note:** Pre-download datasets and checkpoints on the login node.  

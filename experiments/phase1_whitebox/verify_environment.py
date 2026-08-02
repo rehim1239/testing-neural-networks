@@ -107,7 +107,7 @@ def main() -> int:
         print(f"  FAIL - could not open EuroSAT at {data_dir}: {exc}")
         print(f"\n  Fetch it (needs internet - usually a login node, not a compute node):")
         print(f"    python -c \"from utils.datasets import get_eurosat_loaders; "
-              f"get_eurosat_loaders(data_dir='{data_dir}')\"")
+              f"get_eurosat_loaders(data_dir='{data_dir}', download=True)\"")
         return 1
 
     # strict=False so every problem is reported at once rather than the first.
@@ -239,7 +239,7 @@ def main() -> int:
               "incomplete, delete and re-download it from a node with internet access:")
         print(f"    rm -rf {data_dir / 'eurosat'}")
         print(f"    python -c \"from utils.datasets import get_eurosat_loaders; "
-              f"get_eurosat_loaders(data_dir='{data_dir}')\"")
+              f"get_eurosat_loaders(data_dir='{data_dir}', download=True)\"")
         print("=" * 72)
         return 1
 

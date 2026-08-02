@@ -175,7 +175,7 @@ def verify_eurosat_dataset(ds, strict: bool = True) -> dict:
               "usually have none):\n"
               "    rm -rf <data_dir>/eurosat\n"
               "    python -c \"from utils.datasets import get_eurosat_loaders; "
-              "get_eurosat_loaders(data_dir='<data_dir>')\"\n"
+              "get_eurosat_loaders(data_dir='<data_dir>', download=True)\"\n"
               "Then re-check with: python experiments/phase1_whitebox/verify_environment.py"
         )
     return facts
@@ -220,13 +220,30 @@ def get_eurosat_loaders(
     seed: int = 42,
     augment_train: bool = False,
     verify: bool = True,
+    download: bool = False,
 ) -> tuple[DataLoader, DataLoader]:
+    """
+    `download` defaults to False because this is called concurrently: every
+    Spark worker process in run_eurosat_fgsm_spark.py builds its own loaders,
+    and torchvision only checks that the target directory exists, not that it
+    is complete — so a worker arriving mid-extraction accepts a partial tree
+    and carries on. That race is the most likely origin of the truncated
+    18 193-image copy (missing AnnualCrop and Forest, 193/3000
+    HerbaceousVegetation) that made a Colab-trained checkpoint score 0%.
 
+    `verify` catches such a copy after the fact; keeping `download` off is
+    what stops one being created. Fetch the data once, on its own:
+
+        python -c "from utils.datasets import get_eurosat_loaders; \\
+                   get_eurosat_loaders(data_dir='./data', download=True)"
+    """
     train_transform = _EUROSAT_TRAIN_TRANSFORM if augment_train else _EUROSAT_EVAL_TRANSFORM
 
     # Two dataset instances (different transforms) over the same fixed split.
-    train_full = datasets.EuroSAT(root=data_dir, download=True, transform=train_transform)
-    test_full  = datasets.EuroSAT(root=data_dir, download=True, transform=_EUROSAT_EVAL_TRANSFORM)
+    # Only the first may download — passing download=True to both invites the
+    # very race this defaults off.
+    train_full = datasets.EuroSAT(root=data_dir, download=download, transform=train_transform)
+    test_full  = datasets.EuroSAT(root=data_dir, download=False, transform=_EUROSAT_EVAL_TRANSFORM)
 
     # Fail here rather than 6 GPU-hours into an attack sweep — a truncated copy
     # renumbers the classes and every downstream metric silently becomes noise.

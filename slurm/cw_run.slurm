@@ -81,7 +81,7 @@ mkdir -p slurm/logs results/tables results/figures
 # torchvision's EuroSAT loader downloads + extracts on first use. With
 # GPUS_PER_NODE worker processes potentially hitting this concurrently on a
 # first run, that's a race. Pre-populate ./data once, e.g. from a login node:
-#     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
+#     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data', download=True)"
 #
 # Then verify it, once per machine, before submitting anything: a partial
 # download/copy renumbers the ImageFolder class indices and a model fine-tuned

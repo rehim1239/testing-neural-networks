@@ -70,7 +70,7 @@ mkdir -p slurm/logs results
 # torchvision's EuroSAT loader downloads + extracts on first use, but compute
 # nodes have no internet access. Pre-populate ./data once, e.g. from a login
 # node, before submitting this job:
-#     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
+#     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data', download=True)"
 #
 # Then verify it, once per machine, before submitting anything: a partial
 # download/copy renumbers the ImageFolder class indices and a model fine-tuned

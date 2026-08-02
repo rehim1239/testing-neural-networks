@@ -32,7 +32,7 @@ mkdir -p slurm/logs models/checkpoints results/tables
 # ── Make sure the EuroSAT dataset is already on disk ─────────────────────────
 # torchvision's EuroSAT loader downloads + extracts on first use, but compute
 # nodes have no internet access. Pre-populate ./data once from a login node:
-#     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data')"
+#     python -c "from utils.datasets import get_eurosat_loaders; get_eurosat_loaders(data_dir='./data', download=True)"
 #
 # Then verify it, once per machine, before submitting anything: a partial
 # download/copy renumbers the ImageFolder class indices and a model fine-tuned
