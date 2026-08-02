@@ -23,12 +23,17 @@ the actual gain).
 
 Since local mode has no per-process CUDA_VISIBLE_DEVICES pinning (all
 Spark python worker processes are children of the same driver and see all
-GPUs), each worker process instead claims a distinct GPU for itself via a
-file lock the first time it handles a task (see `_claim_gpu`), and keeps
-using that GPU for every subsequent task routed to it — `spark.python.
-worker.reuse=true` keeps worker processes alive across tasks, so this
-claim-once pattern is safe and mirrors "one worker == one GPU" without
-needing OS-level process pinning.
+GPUs), each worker process instead claims a GPU for itself the first time
+it handles a task (see `_claim_gpu`) and keeps using it for every
+subsequent task routed to it — `spark.python.worker.reuse=true` keeps
+worker processes alive across tasks, so this claim-once pattern gives
+"one worker == one GPU" without OS-level process pinning.
+
+`_claim_gpu` hands out round-robin ticket numbers rather than exclusive
+per-GPU locks, so a worker count that exceeds the GPU count degrades to
+sharing a GPU instead of failing the job. Worker lifetime in local mode
+is Spark's business, not ours, and the previous exclusive-lock scheme
+turned any surplus worker into a hard abort.
 
 Each worker process lazily loads the model / ART classifier / 30 fixed
 subsets once (see `_get_worker_state`) and reuses them across every task
@@ -102,58 +107,66 @@ ATTACK_DISPLAY_TO_KEY = {"FGSM": "fgsm", "I-FGSM": "ifgsm", "PGD": "pgd", "C&W":
 _WORKER_STATE: dict = {}
 
 
+# Worker processes that may ask for a GPU before we conclude something is
+# wrong. Spark local mode should create a handful; a runaway loop creating
+# thousands means a bug, not a scheduling quirk.
+_MAX_GPU_TICKETS = 1024
+
+
 def _claim_gpu(lock_dir: Path, num_gpus: int) -> int:
     """
-    Atomically claim an unused GPU index for this process, via O_EXCL lock
-    files on a shared filesystem. Spark local mode gives every worker
-    process the same CUDA_VISIBLE_DEVICES (all GPUs visible to all
-    processes), so pinning has to happen this way instead of via env var.
+    Assign this worker process a GPU, round-robin, by taking the lowest
+    unclaimed ticket number. Spark local mode gives every worker process the
+    same CUDA_VISIBLE_DEVICES (all GPUs visible to all processes), so pinning
+    has to happen in-band like this rather than via env var.
 
-    `spark.python.worker.reuse=true` is not a hard guarantee — a long-
-    running task (C&W subsets can take 30+ minutes) can outlast Spark's
-    local-mode worker pool, which then spawns a fresh worker process for
-    the next task instead of reusing the one already holding a lock. Two
-    defences against that:
-      1. With a single GPU there's nothing to coordinate — every worker,
-         reused or not, must use GPU 0, so skip locking entirely.
-      2. With multiple GPUs, a lock whose owner process has since died
-         (crashed, recycled, ...) is stale and reclaimed instead of
-         permanently blocking that GPU for the rest of the job.
+    Ticket N maps to GPU `N % num_gpus`, so the first worker gets GPU 0, the
+    second GPU 1, and so on. Tickets are taken with O_EXCL (atomic on every
+    filesystem this runs on, including Lustre) and are never released.
+
+    Not releasing them is the point. The previous scheme gave each GPU one
+    lock file that a worker held for its lifetime, which assumed no more than
+    `num_gpus` worker processes would ever exist. That assumption is not ours
+    to make: `spark.python.worker.reuse=true` is a hint, not a guarantee, and
+    a worker that dies mid-task, gets recycled, or simply lingers idle in the
+    pool leaves its lock held. Once every lock was held the job died outright
+    with "No free GPU lock" — at GPUS_PER_NODE=1 this was invisible, because
+    the `num_gpus <= 1` shortcut below skips coordination entirely, so the
+    whole failure mode only appeared on the first multi-GPU run (job 11097801).
+
+    With tickets there is no such cliff. If more workers appear than there
+    are GPUs they wrap around and share one, which for these models costs
+    some speed and no correctness — strictly better than aborting a job that
+    is hours into its C&W sweep.
     """
     if num_gpus <= 1:
         return 0
 
     lock_dir.mkdir(parents=True, exist_ok=True)
-    my_pid = os.getpid()
-    for gpu_id in range(num_gpus):
-        lock_path = lock_dir / f"gpu-{gpu_id}.lock"
+    for ticket in range(_MAX_GPU_TICKETS):
         try:
-            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.write(fd, str(my_pid).encode())
-            os.close(fd)
-            return gpu_id
+            fd = os.open(
+                str(lock_dir / f"ticket-{ticket:04d}"),
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+            )
         except FileExistsError:
-            pass  # fall through to staleness check below
+            continue  # taken by another worker — try the next ticket
+        os.write(fd, f"pid={os.getpid()}\n".encode())
+        os.close(fd)
 
-        try:
-            owner_pid = int(lock_path.read_text().strip())
-            os.kill(owner_pid, 0)  # no-op signal — raises if the PID is dead
-            continue  # owner still alive, genuinely in use
-        except (ValueError, FileNotFoundError):
-            pass  # unreadable/vanished — treat as stale
-        except OSError:
-            pass  # owner PID no longer exists — stale lock, reclaim below
+        gpu_id = ticket % num_gpus
+        if ticket >= num_gpus:
+            log.warning(
+                f"[worker] ticket {ticket} exceeds {num_gpus} GPUs — sharing GPU "
+                f"{gpu_id} with an earlier worker. Expect slower throughput; if this "
+                f"repeats, check that spark.python.worker.reuse=true is set."
+            )
+        return gpu_id
 
-        try:
-            lock_path.unlink()
-            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.write(fd, str(my_pid).encode())
-            os.close(fd)
-            return gpu_id
-        except FileExistsError:
-            continue  # another process reclaimed it first — try the next GPU
-
-    raise RuntimeError(f"No free GPU lock in {lock_dir} (num_gpus={num_gpus}) — more worker processes than GPUs?")
+    raise RuntimeError(
+        f"Exhausted {_MAX_GPU_TICKETS} GPU tickets in {lock_dir} — worker processes "
+        f"are being created without bound, which is a bug rather than contention."
+    )
 
 
 def _get_worker_state(
