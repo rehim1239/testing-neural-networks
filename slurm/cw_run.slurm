@@ -1,18 +1,23 @@
 #!/bin/bash
 # ==============================================================================
-# Phase 1 (FGSM / I-FGSM / C&W on EuroSAT) — multi-GPU via PySpark, single node.
+# Phase 1 (C&W on EuroSAT) — multi-GPU via PySpark, single node.
+#
+# Sibling of fgsm_run.slurm / ifgsm_run.slurm / pgd_run.slurm /
+# jsma_run.slurm: one attack per script, so each can be submitted and timed
+# independently. This is also the multi-GPU script — C&W has by far the
+# highest per-subset cost, so it is the attack where raising --gres and
+# GPUS_PER_NODE above 1 actually pays for itself.
 #
 # Runs experiments/phase1_whitebox/run_eurosat_fgsm_spark.py, which splits the
-# (attack, ε, subset) grid — 240 independent cells at the default 2 attacks ×
-# 4 ε × 30 repeats, or n_repeats single-cell tasks for C&W (no eps sweep) —
-# across Spark local[N] mode (N = GPUS_PER_NODE) on this node. pip-installed
-# pyspark ships no standalone-cluster scripts, so each Spark worker process
-# claims its own GPU via a file lock the first time it runs a task (see
-# PHASE1_GPU_COUNT / PHASE1_GPU_LOCK_DIR below), instead of the OS-level
-# CUDA_VISIBLE_DEVICES pinning a real standalone cluster would use.
+# (attack, ε, subset) grid — n_repeats single-cell tasks for C&W, which has no
+# eps sweep — across Spark local[N] mode (N = GPUS_PER_NODE) on this node.
+# pip-installed pyspark ships no standalone-cluster scripts, so each Spark
+# worker process claims a GPU by round-robin ticket the first time it runs a
+# task (see PHASE1_GPU_COUNT / PHASE1_GPU_LOCK_DIR below), instead of the
+# OS-level CUDA_VISIBLE_DEVICES pinning a real standalone cluster would use.
 #
-# To measure the multi-GPU speedup on C&W specifically: set ATTACKS=cw below,
-# then submit this job once with GPUS_PER_NODE=1 / --gres=gpu:1 and again with
+# To measure the multi-GPU speedup on C&W:
+# submit this job once with GPUS_PER_NODE=1 / --gres=gpu:1 and again with
 # GPUS_PER_NODE=N / --gres=gpu:N (N>1) — compare the "wall-clock" line each
 # run logs at the end. It should drop roughly N-fold since C&W's per-subset
 # cost (binary_search_steps * max_iter optimiser steps) dwarfs FGSM/I-FGSM's,
@@ -23,11 +28,11 @@
 # module names, account, and GPUS_PER_NODE / --gres, which must agree).
 # ==============================================================================
 
-#SBATCH --job-name=phase1-cw-spark
+#SBATCH --job-name=cw
 #SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:2                    # must match GPUS_PER_NODE below
-#SBATCH --cpus-per-task=8              # 8 cores per GPU
+#SBATCH --cpus-per-task=16              # 8 cores per GPU x 2 GPUs
 #SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
 #SBATCH --time=18:30:00                 # quick 1-repeat smoke test below; raise to ~4h for the full 30-repeat run
 #SBATCH --output=slurm/logs/%x-%j.out
@@ -37,7 +42,8 @@
 
 set -euo pipefail
 
-# Must match --gres=gpu:N above.
+# Must match --gres=gpu:N above. Also sets Spark's local[N] parallelism, so
+# N C&W subsets run concurrently, one per GPU.
 GPUS_PER_NODE=2
 
 # EDIT: which attacks this run covers — comma-separated, from fgsm/ifgsm/cw.
@@ -99,11 +105,14 @@ mkdir -p "$SPARK_WORK_ROOT" "$SPARK_LOG_DIR" "$SPARK_CONF_DIR" "$SPARK_LOCAL_DIR
 # start-master.sh), so we run in local[N] mode instead of a real cluster.
 # Local mode gives every worker process the same CUDA_VISIBLE_DEVICES, so
 # GPU pinning happens inside the Python driver instead (see _claim_gpu in
-# run_eurosat_fgsm_spark.py) — each worker process claims its own GPU via a
-# file lock in PHASE1_GPU_LOCK_DIR the first time it runs a task.
+# run_eurosat_fgsm_spark.py) — each worker process takes a round-robin ticket
+# from PHASE1_GPU_LOCK_DIR the first time it runs a task, and ticket N uses
+# GPU N % GPUS_PER_NODE. Surplus workers share a GPU rather than failing.
+# This directory must be per-job and start empty, or ticket numbering carries
+# over from a previous run and skews the assignment.
 export PHASE1_GPU_COUNT="$GPUS_PER_NODE"
 export PHASE1_GPU_LOCK_DIR="$SPARK_WORK_ROOT/gpu-locks"
-rm -rf "$PHASE1_GPU_LOCK_DIR"   # clear stale locks from any previous run
+rm -rf "$PHASE1_GPU_LOCK_DIR"   # clear tickets from any previous run
 mkdir -p "$PHASE1_GPU_LOCK_DIR"
 
 # ── Submit the driver: one Spark task per (attack, ε, subset) cell, up to

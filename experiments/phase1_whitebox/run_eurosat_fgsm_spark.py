@@ -6,7 +6,9 @@ Design §4.1): every (attack, ε, subset) cell — e.g. 2 attacks × 4 ε ×
 n_repeats subsets for FGSM+I-FGSM, or n_repeats single-cell tasks for C&W
 (no eps sweep, see below) — is an independent unit of work, so each cell
 becomes one Spark task. This runs under Spark **local mode**
-(`--master local[N]`, N = GPU count) via slurm/run_phase1_spark.slurm —
+(`--master local[N]`, N = GPU count) via slurm/<attack>_run.slurm (one
+launcher per attack: fgsm_run.slurm, ifgsm_run.slurm, pgd_run.slurm,
+cw_run.slurm, jsma_run.slurm) —
 pip-installed pyspark ships no standalone-cluster scripts (start-master.sh
 etc.), so a real multi-node/multi-process standalone cluster isn't
 available here.
@@ -48,7 +50,7 @@ folder scheme, just computed in parallel.
 Usage
 -----
 Not meant to be run directly with `python`; submit via spark-submit (see
-slurm/run_phase1_spark.slurm for the full launch sequence):
+any slurm/<attack>_run.slurm for the full launch sequence):
 
     spark-submit --master local[4] \\
         experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \\

@@ -1,28 +1,34 @@
 #!/bin/bash
 # ==============================================================================
-# Phase 1 (I-FGSM on EuroSAT) — single GPU via PySpark, single node.
+# Phase 1 (FGSM on EuroSAT) — single GPU via PySpark, single node.
 #
-# Sibling of run_phase1_fgsm_spark.slurm / run_phase1_cw_spark.slurm: one
-# attack per script, gres=gpu:1, so each can be submitted/timed independently.
-# I-FGSM runs config.attacks.ifgsm.max_iter (10) gradient steps per image —
-# ~10x FGSM's cost, still cheap next to C&W/JSMA — so this is another fast
-# check of whether the Spark path itself corrupts results (see the JSMA/C&W
-# investigation this repo's git history — both broke silently under
-# spark-submit while the identical non-Spark run_eurosat.py path stayed
-# correct): if clean_acc here isn't ~95%+, the Spark driver is still the
-# problem, independent of which attack runs.
+# Sibling of jsma_run.slurm / ifgsm_run.slurm / pgd_run.slurm /
+# cw_run.slurm: one
+attack per script, so each can be submitted and timed independently. This
+# one runs on gres=gpu:1; only cw_run.slurm asks for more than one GPU,
+# since C&W is the only attack costly enough to repay it.
+# FGSM is a single gradient step per image (cheapest attack in this codebase),
+# so this run also doubles as a fast end-to-end check of the machine's setup.
+#
+# The JSMA/C&W runs that looked "broken under Spark" were not a Spark problem:
+# the cluster's copy of EuroSAT was truncated (missing AnnualCrop and Forest,
+# 193/3000 HerbaceousVegetation), which renumbered every ImageFolder class
+# index and made a Colab-trained checkpoint score 0% — and ASR is 0.0 by
+# definition when nothing is classified correctly to begin with. Spark only
+# looked guilty because it was the only path ever run on that machine.
+# verify_environment.py now catches this before a job starts.
 #
 # EDIT everything marked EDIT below to match your cluster (partition name,
 # module names, conda env name) and MODEL to the backbone under test.
 # ==============================================================================
 
-#SBATCH --job-name=phase1-ifgsm-spark
+#SBATCH --job-name=fgsm
 #SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G                       # EuroSAT + a small backbone don't need much
-#SBATCH --time=03:00:00                 # ~10 gradient steps/image, 4 eps x 30 repeats — padded generously
+#SBATCH --time=02:00:00                 # FGSM is 1 gradient step/image — 4 eps x 30 repeats should take minutes, padded generously
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 #SBATCH --mail-type=BEGIN,END,FAIL
@@ -33,7 +39,7 @@ set -euo pipefail
 # Must match --gres=gpu:N above.
 GPUS_PER_NODE=1
 
-ATTACKS="ifgsm"
+ATTACKS="fgsm"
 
 # EDIT: which fine-tuned backbone to attack — must already have a checkpoint
 # at models/checkpoints/<MODEL>_eurosat.pt (produced by

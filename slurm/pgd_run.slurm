@@ -2,16 +2,20 @@
 # ==============================================================================
 # Phase 1 (PGD on EuroSAT) — single GPU via PySpark, single node.
 #
-# Sibling of run_phase1_fgsm_spark.slurm / run_phase1_ifgsm_spark.slurm /
-# run_phase1_cw_spark.slurm: one attack per script, gres=gpu:1, so each can be
-# submitted/timed independently. PGD runs config.attacks.pgd.max_iter (40)
-# gradient steps per image with a random start — costlier than I-FGSM, still
-# cheap next to C&W/JSMA — so this is another check of whether the Spark path
-# itself corrupts results (see the JSMA/C&W investigation this repo's git
-# history — both broke silently under spark-submit while the identical
-# non-Spark run_eurosat.py path stayed correct): if clean_acc here isn't
-# ~95%+, the Spark driver is still the problem, independent of which attack
-# runs.
+# Sibling of fgsm_run.slurm / ifgsm_run.slurm / jsma_run.slurm /
+# cw_run.slurm: one
+attack per script, so each can be submitted and timed independently. This
+# one runs on gres=gpu:1; only cw_run.slurm asks for more than one GPU,
+# since C&W is the only attack costly enough to repay it.
+# PGD runs config.attacks.pgd.max_iter (40) gradient steps per image with a
+# random start — costlier than I-FGSM, still cheap next to C&W/JSMA.
+# The JSMA/C&W runs that looked "broken under Spark" were not a Spark problem:
+# the cluster's copy of EuroSAT was truncated (missing AnnualCrop and Forest,
+# 193/3000 HerbaceousVegetation), which renumbered every ImageFolder class
+# index and made a Colab-trained checkpoint score 0% — and ASR is 0.0 by
+# definition when nothing is classified correctly to begin with. Spark only
+# looked guilty because it was the only path ever run on that machine.
+# verify_environment.py now catches this before a job starts.
 #
 # PGD support was added to run_eurosat_fgsm_spark.py alongside these scripts —
 # it wasn't previously in SUPPORTED_ATTACKS.
@@ -20,7 +24,7 @@
 # module names, conda env name) and MODEL to the backbone under test.
 # ==============================================================================
 
-#SBATCH --job-name=phase1-pgd-spark
+#SBATCH --job-name=pgd
 #SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:1

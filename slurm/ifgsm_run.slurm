@@ -1,26 +1,33 @@
 #!/bin/bash
 # ==============================================================================
-# Phase 1 (JSMA on EuroSAT) — single GPU via PySpark, single node.
+# Phase 1 (I-FGSM on EuroSAT) — single GPU via PySpark, single node.
 #
-# Sibling of run_phase1_spark.slurm, dedicated to a single-GPU JSMA run so it
-# can be submitted alongside a C&W job without waiting for a scarce 2-GPU
-# node — JSMA's runtime is data-dependent (see attacks/white_box/jsma.py)
-# rather than a fixed iteration count, so it doesn't benefit from
-# multi-GPU parallelism the way a 30-repeat C&W run does; one GPU running
-# all 30 repeats serially, faster per-subset than Colab, is the right shape
-# for this attack specifically.
+# Sibling of fgsm_run.slurm / pgd_run.slurm / jsma_run.slurm /
+# cw_run.slurm: one
+attack per script, so each can be submitted and timed independently. This
+# one runs on gres=gpu:1; only cw_run.slurm asks for more than one GPU,
+# since C&W is the only attack costly enough to repay it.
+# I-FGSM runs config.attacks.ifgsm.max_iter (10) gradient steps per image —
+# ~10x FGSM's cost, still cheap next to C&W/JSMA.
+# The JSMA/C&W runs that looked "broken under Spark" were not a Spark problem:
+# the cluster's copy of EuroSAT was truncated (missing AnnualCrop and Forest,
+# 193/3000 HerbaceousVegetation), which renumbered every ImageFolder class
+# index and made a Colab-trained checkpoint score 0% — and ASR is 0.0 by
+# definition when nothing is classified correctly to begin with. Spark only
+# looked guilty because it was the only path ever run on that machine.
+# verify_environment.py now catches this before a job starts.
 #
 # EDIT everything marked EDIT below to match your cluster (partition name,
-# module names, conda env name).
+# module names, conda env name) and MODEL to the backbone under test.
 # ==============================================================================
 
-#SBATCH --job-name=phase1-jsma-spark
+#SBATCH --job-name=ifgsm
 #SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
-#SBATCH --time=10:00:00                 # Colab took ~5.2h for the full 30 repeats; padded for Stanage-speed uncertainty
+#SBATCH --mem=32G                       # EuroSAT + a small backbone don't need much
+#SBATCH --time=03:00:00                 # ~10 gradient steps/image, 4 eps x 30 repeats — padded generously
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 #SBATCH --mail-type=BEGIN,END,FAIL
@@ -31,17 +38,18 @@ set -euo pipefail
 # Must match --gres=gpu:N above.
 GPUS_PER_NODE=1
 
-ATTACKS="jsma"
+ATTACKS="ifgsm"
 
-# Full-protocol values. theta/gamma already default to these in
-# config.yaml (validated on Colab: 98.84% ASR at 0.560s/img on a real
-# 1000-image subset) — passed explicitly here anyway so this script stays
-# correct even if the config default ever changes.
+# EDIT: which fine-tuned backbone to attack — must already have a checkpoint
+# at models/checkpoints/<MODEL>_eurosat.pt (produced by
+# `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
+# run once beforehand — this job does NOT fine-tune, it only attacks).
+# Valid values: resnet18 | vgg16_bn | mobilenet_v2
+MODEL=vgg16_bn
+
 N_REPEATS=30
 SUBSET_SIZE=1000
 BATCH_SIZE=128
-JSMA_THETA=0.1
-JSMA_GAMMA=0.1
 
 # ── Environment ───────────────────────────────────────────────────────────────
 # GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the
@@ -56,7 +64,7 @@ source activate adv-robustness        # EDIT: match the conda env name you creat
 export JAVA_HOME="$(dirname "$(dirname "$(which java)")")"
 
 cd "$SLURM_SUBMIT_DIR"
-mkdir -p slurm/logs results/tables results/figures
+mkdir -p slurm/logs results
 
 # ── Make sure the EuroSAT dataset is already on disk ─────────────────────────
 # torchvision's EuroSAT loader downloads + extracts on first use, but compute
@@ -75,7 +83,7 @@ export PYSPARK_DRIVER_PYTHON="$(command -v python)"
 export SPARK_HOME="$(python -c 'import pyspark, os; print(os.path.dirname(pyspark.__file__))')"
 export PATH="$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH"
 
-SPARK_WORK_ROOT="/mnt/parscratch/users/acs25ra/spark-work/${SLURM_JOB_ID}"   # EDIT: your parscratch path — job-ID-scoped so this never collides with a concurrent C&W submission
+SPARK_WORK_ROOT="/mnt/parscratch/users/acs25ra/spark-work/${SLURM_JOB_ID}"   # EDIT: your parscratch path — job-ID-scoped so this never collides with a concurrent submission
 export SPARK_LOG_DIR="$SLURM_SUBMIT_DIR/slurm/logs"
 export SPARK_CONF_DIR="$SPARK_WORK_ROOT/conf"
 SPARK_LOCAL_DIR="$SPARK_WORK_ROOT/local"
@@ -84,9 +92,7 @@ mkdir -p "$SPARK_WORK_ROOT" "$SPARK_LOG_DIR" "$SPARK_CONF_DIR" "$SPARK_LOCAL_DIR
 # ── GPU pinning for Spark local mode ─────────────────────────────────────────
 # With GPUS_PER_NODE=1 there's only one GPU to use, so _claim_gpu in
 # run_eurosat_fgsm_spark.py skips the lock-file coordination entirely and
-# just always uses GPU 0 — no contention possible regardless of worker
-# reuse behaviour. PHASE1_GPU_LOCK_DIR is still set/cleared for consistency
-# with the multi-GPU script, but won't actually be touched at GPUS_PER_NODE=1.
+# just always uses GPU 0.
 export PHASE1_GPU_COUNT="$GPUS_PER_NODE"
 export PHASE1_GPU_LOCK_DIR="$SPARK_WORK_ROOT/gpu-locks"
 rm -rf "$PHASE1_GPU_LOCK_DIR"
@@ -102,8 +108,7 @@ spark-submit \
     experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \
     --config config/config.yaml \
     --attacks "$ATTACKS" \
+    --model "$MODEL" \
     --n_repeats "$N_REPEATS" \
     --subset_size "$SUBSET_SIZE" \
-    --batch_size "$BATCH_SIZE" \
-    --jsma_theta "$JSMA_THETA" \
-    --jsma_gamma "$JSMA_GAMMA"
+    --batch_size "$BATCH_SIZE"
