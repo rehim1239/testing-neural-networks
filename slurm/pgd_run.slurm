@@ -4,7 +4,7 @@
 #
 # Sibling of fgsm_run.slurm / ifgsm_run.slurm / jsma_run.slurm /
 # cw_run.slurm: one
-attack per script, so each can be submitted and timed independently. This
+#attack per script, so each can be submitted and timed independently. This
 # one runs on gres=gpu:1; only cw_run.slurm asks for more than one GPU,
 # since C&W is the only attack costly enough to repay it.
 # PGD runs config.attacks.pgd.max_iter (40) gradient steps per image with a
@@ -48,7 +48,7 @@ ATTACKS="pgd"
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=vgg16_bn
+MODEL=resnet18
 
 N_REPEATS=30
 SUBSET_SIZE=1000

@@ -1,0 +1,25 @@
+22:29:22  INFO      ============================================================
+22:29:22  INFO      Phase 1 White-box (Spark) — pgd × resnet18 × EuroSAT
+22:29:22  INFO        eval pool:     full held-out test split
+22:29:22  INFO        n_repeats:     30
+22:29:22  INFO        subset_size:   1000
+22:29:22  INFO        batch_size:    128
+22:29:22  INFO        seed:          42
+22:29:22  INFO      ============================================================
+22:29:22  INFO      Built 120 (attack, ε, subset) tasks
+22:40:33  INFO      All 120 tasks completed in 670.3s wall-clock
+22:40:37  INFO      Raw per-subset results (120 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/pgd/tables/raw.csv
+22:40:37  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/pgd/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/pgd/figures/accuracy_vs_eps.png
+22:40:37  INFO      
+============================================================
+22:40:37  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+22:40:37  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR    img/s
+   PGD           2     0.9538   0.0417 0.9938 288.6167
+   PGD           4     0.9538   0.0328 0.9999 293.2033
+   PGD           8     0.9538   0.0273 1.0000 293.0800
+   PGD          16     0.9538   0.0178 1.0000 291.6233
+22:40:37  INFO      ============================================================
+22:40:37  INFO      Phase 1 EuroSAT (pgd, Spark) complete.
+22:40:37  INFO      Closing down clientserver connection
