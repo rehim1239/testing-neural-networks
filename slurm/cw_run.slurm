@@ -46,9 +46,17 @@ set -euo pipefail
 # N C&W subsets run concurrently, one per GPU.
 GPUS_PER_NODE=2
 
-# EDIT: which attacks this run covers — comma-separated, from fgsm/ifgsm/cw.
-# Use "cw" alone for an isolated C&W timing/speedup comparison.
+# One attack per script (see the sibling launchers for the others). Keep this
+# a single name, not a comma-separated list: it also names the results
+# directory the archive step at the bottom copies out of.
 ATTACKS="cw"
+
+# EDIT: which fine-tuned backbone to attack — must already have a checkpoint
+# at models/checkpoints/<MODEL>_eurosat.pt (produced by
+# `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
+# run once beforehand — this job does NOT fine-tune, it only attacks).
+# Valid values: resnet18 | vgg16_bn | mobilenet_v2
+MODEL=resnet18
 
 # EDIT: protocol size for this run. Defaults below match the Colab smoke
 # test (n_repeats=1, subset_size=1000, batch_size=128, cw_max_iter=10,
@@ -126,8 +134,28 @@ spark-submit \
     experiments/phase1_whitebox/run_eurosat_fgsm_spark.py \
     --config config/config.yaml \
     --attacks "$ATTACKS" \
+    --model "$MODEL" \
     --n_repeats "$N_REPEATS" \
     --subset_size "$SUBSET_SIZE" \
     --batch_size "$BATCH_SIZE" \
     --cw_max_iter "$CW_MAX_ITER" \
     --cw_binary_search_steps "$CW_BINARY_SEARCH_STEPS"
+
+# ── Archive this run's tables under a settings-tagged name ───────────────────
+# run_eurosat_fgsm_spark.py overwrites results/<MODEL>/<attack>/tables/raw.csv
+# and summary.csv on every run, so a sweep that varies one knob would leave
+# only the last submission's numbers behind. Copy them somewhere the next
+# submission can't clobber, tagged with the settings that produced them.
+#
+# This has to live on shared storage, not /tmp — inside a job /tmp is the
+# compute node's local disk and is gone the moment the job ends.
+#
+# `set -euo pipefail` plus spark-submit above means this is only reached when
+# the run actually succeeded, so a failed job never archives a stale table.
+TABLES_DIR="results/${MODEL}/${ATTACKS}/tables"
+ARCHIVE_DIR="${TABLES_DIR}/runs"
+mkdir -p "$ARCHIVE_DIR"
+TAG="iter${CW_MAX_ITER}_bss${CW_BINARY_SEARCH_STEPS}_rep${N_REPEATS}_job${SLURM_JOB_ID}"
+cp "${TABLES_DIR}/raw.csv"     "${ARCHIVE_DIR}/raw_${TAG}.csv"
+cp "${TABLES_DIR}/summary.csv" "${ARCHIVE_DIR}/summary_${TAG}.csv"
+echo "Archived tables -> ${ARCHIVE_DIR}/{raw,summary}_${TAG}.csv"

@@ -112,3 +112,22 @@ spark-submit \
     --n_repeats "$N_REPEATS" \
     --subset_size "$SUBSET_SIZE" \
     --batch_size "$BATCH_SIZE"
+
+# ── Archive this run's tables under a settings-tagged name ───────────────────
+# run_eurosat_fgsm_spark.py overwrites results/<MODEL>/<attack>/tables/raw.csv
+# and summary.csv on every run, so a sweep that varies one knob would leave
+# only the last submission's numbers behind. Copy them somewhere the next
+# submission can't clobber, tagged with the settings that produced them.
+#
+# This has to live on shared storage, not /tmp — inside a job /tmp is the
+# compute node's local disk and is gone the moment the job ends.
+#
+# `set -euo pipefail` plus spark-submit above means this is only reached when
+# the run actually succeeded, so a failed job never archives a stale table.
+TABLES_DIR="results/${MODEL}/${ATTACKS}/tables"
+ARCHIVE_DIR="${TABLES_DIR}/runs"
+mkdir -p "$ARCHIVE_DIR"
+TAG="rep${N_REPEATS}_job${SLURM_JOB_ID}"
+cp "${TABLES_DIR}/raw.csv"     "${ARCHIVE_DIR}/raw_${TAG}.csv"
+cp "${TABLES_DIR}/summary.csv" "${ARCHIVE_DIR}/summary_${TAG}.csv"
+echo "Archived tables -> ${ARCHIVE_DIR}/{raw,summary}_${TAG}.csv"
