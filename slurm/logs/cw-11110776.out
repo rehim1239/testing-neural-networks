@@ -1,0 +1,23 @@
+02:26:03  INFO      ============================================================
+02:26:03  INFO      Phase 1 White-box (Spark) — cw × resnet18 × EuroSAT
+02:26:03  INFO        eval pool:     full held-out test split
+02:26:03  INFO        n_repeats:     2
+02:26:03  INFO        subset_size:   1000
+02:26:03  INFO        batch_size:    128
+02:26:03  INFO        seed:          42
+02:26:03  INFO      ============================================================
+02:26:03  INFO      Built 2 (attack, ε, subset) tasks
+03:04:55  INFO      All 2 tasks completed in 2330.3s wall-clock
+03:04:56  INFO      Raw per-subset results (2 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/cw/tables/raw.csv
+03:04:56  INFO      Aggregated summary (mean ± 95% CI over 2 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/cw/figures/accuracy_vs_eps.png
+03:04:56  INFO      
+============================================================
+03:04:56  INFO      SUMMARY (mean ± 95% CI over 2 repeats)
+03:04:56  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.9530   0.0510 0.9837 0.4500
+03:04:56  INFO      ============================================================
+03:04:56  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+03:04:56  INFO      Closing down clientserver connection
+Archived tables -> results/resnet18/cw/tables/runs/{raw,summary}_iter100_bss9_rep2_job11110776.csv

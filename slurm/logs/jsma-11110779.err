@@ -1,0 +1,147 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/08/03 02:26:45 INFO SparkContext: Running Spark version 4.1.2
+26/08/03 02:26:45 INFO SparkContext: OS info Linux, 3.10.0-1160.156.1.el7.x86_64, amd64
+26/08/03 02:26:45 INFO SparkContext: Java version 17.0.18-internal+0-adhoc.conda.src
+26/08/03 02:26:45 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/08/03 02:26:45 WARN SparkConf: Note that spark.local.dir will be overridden by the value set by the cluster manager (via SPARK_LOCAL_DIRS in standalone/kubernetes and LOCAL_DIRS in YARN).
+26/08/03 02:26:45 INFO ResourceUtils: ==============================================================
+26/08/03 02:26:45 INFO ResourceUtils: No custom resources configured for spark.driver.
+26/08/03 02:26:45 INFO ResourceUtils: ==============================================================
+26/08/03 02:26:45 INFO SparkContext: Submitted application: phase1-eurosat-jsma-vgg16_bn
+26/08/03 02:26:45 INFO SecurityManager: Changing view acls to: acs25ra
+26/08/03 02:26:45 INFO SecurityManager: Changing modify acls to: acs25ra
+26/08/03 02:26:45 INFO SecurityManager: Changing view acls groups to: acs25ra
+26/08/03 02:26:45 INFO SecurityManager: Changing modify acls groups to: acs25ra
+26/08/03 02:26:45 INFO SecurityManager: SecurityManager: authentication disabled; ui acls disabled; users with view permissions: acs25ra groups with view permissions: EMPTY; users with modify permissions: acs25ra; groups with modify permissions: EMPTY; RPC SSL disabled
+26/08/03 02:26:45 INFO Utils: Successfully started service 'sparkDriver' on port 37339.
+26/08/03 02:26:45 INFO SparkEnv: Registering MapOutputTracker
+26/08/03 02:26:45 INFO SparkEnv: Registering BlockManagerMaster
+26/08/03 02:26:45 INFO BlockManagerMasterEndpoint: Using org.apache.spark.storage.DefaultTopologyMapper for getting topology information
+26/08/03 02:26:45 INFO BlockManagerMasterEndpoint: BlockManagerMasterEndpoint up
+26/08/03 02:26:45 INFO SparkEnv: Registering BlockManagerMasterHeartbeat
+26/08/03 02:26:45 INFO DiskBlockManager: Created local directory at /mnt/parscratch/users/acs25ra/spark-work/11110779/local/blockmgr-7e2ce056-fe0d-4e0d-a1c1-a2cdacef3d1d
+26/08/03 02:26:45 INFO SparkEnv: Registering OutputCommitCoordinator
+26/08/03 02:26:45 INFO JettyUtils: Start Jetty 0.0.0.0:4040 for SparkUI
+26/08/03 02:26:45 INFO Utils: Successfully started service 'SparkUI' on port 4040.
+26/08/03 02:26:45 INFO ResourceProfile: Default ResourceProfile created, executor resources: Map(cores -> name: cores, amount: 1, script: , vendor: , memory -> name: memory, amount: 1024, script: , vendor: , offHeap -> name: offHeap, amount: 0, script: , vendor: ), task resources: Map(cpus -> name: cpus, amount: 1.0)
+26/08/03 02:26:45 INFO ResourceProfile: Limiting resource is cpu
+26/08/03 02:26:45 INFO ResourceProfileManager: Added ResourceProfile id: 0
+26/08/03 02:26:45 INFO SecurityManager: Changing view acls to: acs25ra
+26/08/03 02:26:45 INFO SecurityManager: Changing modify acls to: acs25ra
+26/08/03 02:26:45 INFO SecurityManager: Changing view acls groups to: acs25ra
+26/08/03 02:26:45 INFO SecurityManager: Changing modify acls groups to: acs25ra
+26/08/03 02:26:45 INFO SecurityManager: SecurityManager: authentication disabled; ui acls disabled; users with view permissions: acs25ra groups with view permissions: EMPTY; users with modify permissions: acs25ra; groups with modify permissions: EMPTY; RPC SSL disabled
+26/08/03 02:26:45 INFO Executor: Starting executor ID driver on host gpu10.pri.stanage.alces.network
+26/08/03 02:26:45 INFO Executor: OS info Linux, 3.10.0-1160.156.1.el7.x86_64, amd64
+26/08/03 02:26:45 INFO Executor: Java version 17.0.18-internal+0-adhoc.conda.src
+26/08/03 02:26:45 INFO Executor: Starting executor with user classpath (userClassPathFirst = false): ''
+26/08/03 02:26:45 INFO Executor: Created or updated repl class loader org.apache.spark.util.MutableURLClassLoader@5e1c4b27 for default.
+26/08/03 02:26:45 INFO Utils: Successfully started service 'org.apache.spark.network.netty.NettyBlockTransferService' on port 38744.
+26/08/03 02:26:45 INFO NettyBlockTransferService: Server created on gpu10.pri.stanage.alces.network:38744
+26/08/03 02:26:45 INFO BlockManager: Using org.apache.spark.storage.RandomBlockReplicationPolicy for block replication policy
+26/08/03 02:26:45 INFO BlockManagerMaster: Registering BlockManager BlockManagerId(driver, gpu10.pri.stanage.alces.network, 38744, None)
+26/08/03 02:26:45 INFO BlockManagerMasterEndpoint: Registering block manager gpu10.pri.stanage.alces.network:38744 with 9.4 GiB RAM, BlockManagerId(driver, gpu10.pri.stanage.alces.network, 38744, None)
+26/08/03 02:26:45 INFO BlockManagerMaster: Registered BlockManager BlockManagerId(driver, gpu10.pri.stanage.alces.network, 38744, None)
+26/08/03 02:26:45 INFO BlockManager: Initialized BlockManager: BlockManagerId(driver, gpu10.pri.stanage.alces.network, 38744, None)
+No class manifest at /users/acs25ra/dissertation/testing-neural-networks/models/checkpoints/vgg16_bn_eurosat.classes.json — this checkpoint predates them, so its class ordering can't be verified against the local dataset. Generate one on a machine with a verified full EuroSAT copy: python experiments/phase1_whitebox/verify_environment.py --model vgg16_bn --write-manifest
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+26/08/03 02:26:54 ERROR Executor: Exception in task 0.0 in stage 0.0 (TID 0)
+org.apache.spark.api.python.PythonException: Traceback (most recent call last):
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3386, in main
+    process()
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3377, in process
+    serializer.dump_stream(out_iter, outfile)
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/serializers.py", line 273, in dump_stream
+    vs = list(itertools.islice(iterator, batch))
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/util.py", line 141, in wrapper
+    return f(*args, **kwargs)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 538, in <lambda>
+    lambda t: _run_one_cell(t, cfg, model_name, seed, n_repeats, subset_size)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 282, in _run_one_cell
+    state = _get_worker_state(cfg, model_name, seed, n_repeats, subset_size)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 246, in _get_worker_state
+    assert_clean_accuracy(
+  File "/users/acs25ra/dissertation/testing-neural-networks/utils/sanity.py", line 85, in assert_clean_accuracy
+    raise SanityCheckError(
+utils.sanity.SanityCheckError: Clean accuracy is 0.20% [vgg16_bn / EuroSAT, worker on cuda:0, subset 0], but this checkpoint scored 99.51% at fine-tuning time. Refusing to run the attack sweep — the results would be meaningless (with no correctly-classified clean images, ASR is 0.0 by definition regardless of how well the attack works).
+
+Most likely cause: the local EuroSAT copy has a different class ordering than the one this model was fine-tuned against. Class indices come from ImageFolder's directory order, so a missing or partial class directory renumbers every class after it, and accuracy collapses to ~0% rather than to chance.
+
+Diagnose with:
+    python experiments/phase1_whitebox/verify_environment.py
+
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.handlePythonException(PythonRunner.scala:645)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1029)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1014)
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.hasNext(PythonRunner.scala:596)
+	at org.apache.spark.InterruptibleIterator.hasNext(InterruptibleIterator.scala:37)
+	at scala.collection.mutable.Growable.addAll(Growable.scala:61)
+	at scala.collection.mutable.Growable.addAll$(Growable.scala:57)
+	at scala.collection.mutable.ArrayBuilder.addAll(ArrayBuilder.scala:75)
+	at scala.collection.IterableOnceOps.toArray(IterableOnce.scala:1528)
+	at scala.collection.IterableOnceOps.toArray$(IterableOnce.scala:1521)
+	at org.apache.spark.InterruptibleIterator.toArray(InterruptibleIterator.scala:28)
+	at org.apache.spark.rdd.RDD.$anonfun$collect$2(RDD.scala:1057)
+	at org.apache.spark.SparkContext.$anonfun$runJob$5(SparkContext.scala:2536)
+	at org.apache.spark.scheduler.ResultTask.runTask(ResultTask.scala:93)
+	at org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:180)
+	at org.apache.spark.scheduler.Task.run(Task.scala:147)
+	at org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:873)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)
+	at org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)
+	at org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:876)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+26/08/03 02:26:54 WARN TaskSetManager: Lost task 0.0 in stage 0.0 (TID 0) (gpu10.pri.stanage.alces.network executor driver): org.apache.spark.api.python.PythonException: Traceback (most recent call last):
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3386, in main
+    process()
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/worker.py", line 3377, in process
+    serializer.dump_stream(out_iter, outfile)
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/serializers.py", line 273, in dump_stream
+    vs = list(itertools.islice(iterator, batch))
+  File "/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/pyspark/python/lib/pyspark.zip/pyspark/util.py", line 141, in wrapper
+    return f(*args, **kwargs)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 538, in <lambda>
+    lambda t: _run_one_cell(t, cfg, model_name, seed, n_repeats, subset_size)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 282, in _run_one_cell
+    state = _get_worker_state(cfg, model_name, seed, n_repeats, subset_size)
+  File "/users/acs25ra/dissertation/testing-neural-networks/experiments/phase1_whitebox/run_eurosat_fgsm_spark.py", line 246, in _get_worker_state
+    assert_clean_accuracy(
+  File "/users/acs25ra/dissertation/testing-neural-networks/utils/sanity.py", line 85, in assert_clean_accuracy
+    raise SanityCheckError(
+utils.sanity.SanityCheckError: Clean accuracy is 0.20% [vgg16_bn / EuroSAT, worker on cuda:0, subset 0], but this checkpoint scored 99.51% at fine-tuning time. Refusing to run the attack sweep — the results would be meaningless (with no correctly-classified clean images, ASR is 0.0 by definition regardless of how well the attack works).
+
+Most likely cause: the local EuroSAT copy has a different class ordering than the one this model was fine-tuned against. Class indices come from ImageFolder's directory order, so a missing or partial class directory renumbers every class after it, and accuracy collapses to ~0% rather than to chance.
+
+Diagnose with:
+    python experiments/phase1_whitebox/verify_environment.py
+
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.handlePythonException(PythonRunner.scala:645)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1029)
+	at org.apache.spark.api.python.PythonRunner$$anon$3.read(PythonRunner.scala:1014)
+	at org.apache.spark.api.python.BasePythonRunner$ReaderIterator.hasNext(PythonRunner.scala:596)
+	at org.apache.spark.InterruptibleIterator.hasNext(InterruptibleIterator.scala:37)
+	at scala.collection.mutable.Growable.addAll(Growable.scala:61)
+	at scala.collection.mutable.Growable.addAll$(Growable.scala:57)
+	at scala.collection.mutable.ArrayBuilder.addAll(ArrayBuilder.scala:75)
+	at scala.collection.IterableOnceOps.toArray(IterableOnce.scala:1528)
+	at scala.collection.IterableOnceOps.toArray$(IterableOnce.scala:1521)
+	at org.apache.spark.InterruptibleIterator.toArray(InterruptibleIterator.scala:28)
+	at org.apache.spark.rdd.RDD.$anonfun$collect$2(RDD.scala:1057)
+	at org.apache.spark.SparkContext.$anonfun$runJob$5(SparkContext.scala:2536)
+	at org.apache.spark.scheduler.ResultTask.runTask(ResultTask.scala:93)
+	at org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:180)
+	at org.apache.spark.scheduler.Task.run(Task.scala:147)
+	at org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:873)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)
+	at org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)
+	at org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)
+	at org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:876)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+
+26/08/03 02:26:54 ERROR TaskSetManager: Task 0 in stage 0.0 failed 1 times; aborting job
