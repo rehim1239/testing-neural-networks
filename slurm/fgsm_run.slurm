@@ -23,9 +23,9 @@
 # ==============================================================================
 
 #SBATCH --job-name=fgsm
-#SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
+#SBATCH --partition=gpu                 # EL9 post-migration: gpu (a100/h100/h100nvl pooled) — confirm via sinfo
 #SBATCH --nodes=1
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:a100:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G                       # EuroSAT + a small backbone don't need much
 #SBATCH --time=02:00:00                 # FGSM is 1 gradient step/image — 4 eps x 30 repeats should take minutes, padded generously
@@ -46,7 +46,7 @@ ATTACKS="fgsm"
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=resnet18
+MODEL=vgg16_bn
 
 N_REPEATS=30
 SUBSET_SIZE=1000
@@ -59,7 +59,7 @@ BATCH_SIZE=128
 # into the conda env instead:
 #     conda install -c conda-forge openjdk=17 -y
 # (run that once from a login node, inside the activated env, before submitting)
-module load Anaconda3/2024.02-1
+module load Anaconda3/2025.06-1
 
 source activate adv-robustness        # EDIT: match the conda env name you created
 export JAVA_HOME="$(dirname "$(dirname "$(which java)")")"

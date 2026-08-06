@@ -15,9 +15,9 @@
 # ==============================================================================
 
 #SBATCH --job-name=jsma
-#SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
+#SBATCH --partition=gpu                 # EL9 post-migration: gpu (a100/h100/h100nvl pooled) — confirm via sinfo
 #SBATCH --nodes=1
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:a100:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
 #SBATCH --time=10:00:00                 # Colab took ~5.2h for the full 30 repeats; padded for Stanage-speed uncertainty
@@ -38,7 +38,7 @@ ATTACKS="jsma"
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=mobilenet_v2
+MODEL=vgg16_bn
 
 # Full-protocol values. theta/gamma already default to these in
 # config.yaml (validated on Colab: 98.84% ASR at 0.560s/img on a real
@@ -57,7 +57,7 @@ JSMA_GAMMA=0.1
 # into the conda env instead:
 #     conda install -c conda-forge openjdk=17 -y
 # (run that once from a login node, inside the activated env, before submitting)
-module load Anaconda3/2024.02-1
+module load Anaconda3/2025.06-1
 
 source activate adv-robustness        # EDIT: match the conda env name you created
 export JAVA_HOME="$(dirname "$(dirname "$(which java)")")"

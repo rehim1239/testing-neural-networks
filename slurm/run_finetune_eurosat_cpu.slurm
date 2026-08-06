@@ -25,10 +25,10 @@
 
 set -euo pipefail
 
-MODEL="resnet18"                        # EDIT: resnet18 / vgg16_bn / mobilenet_v2
+MODEL="vgg16_bn"                        # EDIT: resnet18 / vgg16_bn / mobilenet_v2
 
 # ── Environment ───────────────────────────────────────────────────────────────
-module load Anaconda3/2024.02-1
+module load Anaconda3/2025.06-1
 source activate adv-robustness          # EDIT: match the conda env name you created
 
 # PyTorch's CPU intra-op thread pool defaults to all visible cores, which on a

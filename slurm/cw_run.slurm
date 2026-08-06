@@ -29,9 +29,9 @@
 # ==============================================================================
 
 #SBATCH --job-name=cw
-#SBATCH --partition=gpu                 # confirmed via sinfo: gpu / gpu-h100 / gpu-h100-nvl
+#SBATCH --partition=gpu                 # EL9 post-migration: gpu (a100/h100/h100nvl pooled) — confirm via sinfo
 #SBATCH --nodes=1
-#SBATCH --gres=gpu:2                    # must match GPUS_PER_NODE below
+#SBATCH --gres=gpu:a100:2               # must match GPUS_PER_NODE below
 #SBATCH --cpus-per-task=16              # 8 cores per GPU x 2 GPUs
 #SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
 #SBATCH --time=18:30:00                 # quick 1-repeat smoke test below; raise to ~4h for the full 30-repeat run
@@ -56,7 +56,7 @@ ATTACKS="cw"
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=resnet18
+MODEL=vgg16_bn
 
 # EDIT: protocol size for this run. Defaults below match the Colab smoke
 # test (n_repeats=1, subset_size=1000, batch_size=128, cw_max_iter=10,
@@ -77,7 +77,7 @@ CW_BINARY_SEARCH_STEPS=9
 # into the conda env instead:
 #     conda install -c conda-forge openjdk=17 -y
 # (run that once from a login node, inside the activated env, before submitting)
-module load Anaconda3/2024.02-1
+module load Anaconda3/2025.06-1
 
 source activate adv-robustness        # EDIT: match the conda env name you created
 export JAVA_HOME="$(dirname "$(dirname "$(which java)")")"
