@@ -1,0 +1,23 @@
+19:24:29  INFO      ============================================================
+19:24:29  INFO      Phase 1 White-box (Spark) — cw × vgg16_bn × EuroSAT
+19:24:29  INFO        eval pool:     full held-out test split
+19:24:29  INFO        n_repeats:     30
+19:24:29  INFO        subset_size:   1000
+19:24:29  INFO        batch_size:    128
+19:24:29  INFO        seed:          42
+19:24:29  INFO      ============================================================
+19:24:29  INFO      Built 30 (attack, ε, subset) tasks
+11:01:43  INFO      All 30 tasks completed in 56232.3s wall-clock
+11:01:44  INFO      Raw per-subset results (30 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/cw/tables/raw.csv
+11:01:44  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/cw/figures/accuracy_vs_eps.png
+11:01:44  INFO      
+============================================================
+11:01:44  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+11:01:44  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.9826   0.0244 0.9907 0.2867
+11:01:44  INFO      ============================================================
+11:01:44  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+11:01:44  INFO      Closing down clientserver connection
+Archived tables -> results/vgg16_bn/cw/tables/runs/{raw,summary}_iter60_bss9_rep30_job11139699.csv

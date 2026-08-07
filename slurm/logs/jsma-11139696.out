@@ -1,0 +1,23 @@
+19:13:37  INFO      ============================================================
+19:13:37  INFO      Phase 1 White-box (Spark) — jsma × vgg16_bn × EuroSAT
+19:13:37  INFO        eval pool:     full held-out test split
+19:13:37  INFO        n_repeats:     30
+19:13:37  INFO        subset_size:   1000
+19:13:37  INFO        batch_size:    128
+19:13:37  INFO        seed:          42
+19:13:37  INFO      ============================================================
+19:13:37  INFO      Built 30 (attack, ε, subset) tasks
+00:38:19  INFO      All 30 tasks completed in 19480.6s wall-clock
+00:38:20  INFO      Raw per-subset results (30 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/jsma/tables/raw.csv
+00:38:20  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/jsma/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/jsma/figures/accuracy_vs_eps.png
+00:38:20  INFO      
+============================================================
+00:38:20  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+00:38:20  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.9826   0.0431 0.9586 1.6133
+00:38:20  INFO      ============================================================
+00:38:20  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+00:38:20  INFO      Closing down clientserver connection
+Archived tables -> results/vgg16_bn/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep30_job11139696.csv

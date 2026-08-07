@@ -20,7 +20,7 @@
 
 set -euo pipefail
 
-MODEL="vgg16_bn"                        # EDIT: resnet18 / vgg16_bn / mobilenet_v2
+MODEL="mobilenet_v2"                        # EDIT: resnet18 / vgg16_bn / mobilenet_v2
 
 # ── Environment ───────────────────────────────────────────────────────────────
 module load Anaconda3/2025.06-1
