@@ -1,0 +1,23 @@
+18:36:36  INFO      ============================================================
+18:36:36  INFO      Phase 1 White-box (Spark) — jsma × mobilenet_v2 × EuroSAT
+18:36:36  INFO        eval pool:     full held-out test split
+18:36:36  INFO        n_repeats:     30
+18:36:36  INFO        subset_size:   1000
+18:36:36  INFO        batch_size:    128
+18:36:36  INFO        seed:          42
+18:36:36  INFO      ============================================================
+18:36:36  INFO      Built 30 (attack, ε, subset) tasks
+22:42:17  INFO      All 30 tasks completed in 14739.8s wall-clock
+22:42:18  INFO      Raw per-subset results (30 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/jsma/tables/raw.csv
+22:42:18  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/jsma/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/jsma/figures/accuracy_vs_eps.png
+22:42:18  INFO      
+============================================================
+22:42:18  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+22:42:18  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.9697   0.1222 0.8776 2.0733
+22:42:18  INFO      ============================================================
+22:42:18  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+22:42:18  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep30_job11147200.csv

@@ -1,0 +1,23 @@
+19:16:39  INFO      ============================================================
+19:16:39  INFO      Phase 1 White-box (Spark) — cw × mobilenet_v2 × EuroSAT
+19:16:39  INFO        eval pool:     full held-out test split
+19:16:39  INFO        n_repeats:     30
+19:16:39  INFO        subset_size:   1000
+19:16:39  INFO        batch_size:    128
+19:16:39  INFO        seed:          42
+19:16:39  INFO      ============================================================
+19:16:39  INFO      Built 30 (attack, ε, subset) tasks
+02:59:09  INFO      All 30 tasks completed in 27748.2s wall-clock
+02:59:10  INFO      Raw per-subset results (30 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/cw/tables/raw.csv
+02:59:10  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/cw/figures/accuracy_vs_eps.png
+02:59:10  INFO      
+============================================================
+02:59:10  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+02:59:10  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.9697   0.0684 0.9563 0.5167
+02:59:10  INFO      ============================================================
+02:59:10  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+02:59:10  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2/cw/tables/runs/{raw,summary}_iter60_bss9_rep30_job11147201.csv

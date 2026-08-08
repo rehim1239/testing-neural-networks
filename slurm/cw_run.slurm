@@ -56,7 +56,7 @@ ATTACKS="cw"
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=vgg16_bn
+MODEL=mobilenet_v2
 
 # EDIT: protocol size for this run. Defaults below match the Colab smoke
 # test (n_repeats=1, subset_size=1000, batch_size=128, cw_max_iter=10,

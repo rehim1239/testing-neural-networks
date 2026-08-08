@@ -38,7 +38,7 @@ ATTACKS="jsma"
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=vgg16_bn
+MODEL=mobilenet_v2
 
 # Full-protocol values. theta/gamma already default to these in
 # config.yaml (validated on Colab: 98.84% ASR at 0.560s/img on a real
