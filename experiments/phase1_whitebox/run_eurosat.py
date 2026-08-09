@@ -263,6 +263,12 @@ def parse_args() -> argparse.Namespace:
              "(default: config phase1.attacks)",
     )
     p.add_argument("--model",       type=str, default=None, help="Override config phase1.model")
+    p.add_argument(
+        "--variant", type=str, default=None,
+        help="Defence-variant suffix selecting a hardened checkpoint (e.g. at_pgd, at_fgsm). "
+             "Loads models/checkpoints/<model>_<variant>_eurosat.pt and writes results under "
+             "results/<model>_<variant>/ so baseline tables are never touched.",
+    )
     p.add_argument("--num_samples", type=int, default=None, help="Override config num_samples (None = full test split pool)")
     p.add_argument("--n_repeats",   type=int, default=None, help="Override config phase1.n_repeats (number of subsets per cell)")
     p.add_argument(
@@ -303,6 +309,7 @@ def main() -> None:
     p1_cfg = cfg["phase1"]
 
     model_name  = args.model       if args.model       is not None else p1_cfg["model"]
+    variant     = args.variant
     num_samples = args.num_samples if args.num_samples is not None else p1_cfg.get("num_samples")
     n_repeats   = args.n_repeats   if args.n_repeats   is not None else p1_cfg["n_repeats"]
     subset_size = args.subset_size if args.subset_size is not None else p1_cfg["subset_size"]
@@ -322,7 +329,8 @@ def main() -> None:
 
     attack_displays = [ATTACK_REGISTRY[a]["display"] for a in attacks_to_run]
     log.info("=" * 60)
-    log.info(f"Phase 1 White-box — {' + '.join(attack_displays)} × {model_name} × EuroSAT")
+    log.info(f"Phase 1 White-box — {' + '.join(attack_displays)} × "
+             f"{model_name}{f' [{variant}]' if variant else ''} × EuroSAT")
     log.info(f"  device:        {device}")
     log.info(f"  eval pool:     {num_samples or 'full held-out test split'}")
     log.info(f"  n_repeats:     {n_repeats}")
@@ -369,7 +377,9 @@ def main() -> None:
     # ── load fine-tuned model ────────────────────────────────────────────────
     log.info(f"Loading fine-tuned {model_name} (EuroSAT) …")
     ckpt_dir = REPO_ROOT / cfg["paths"]["checkpoint_dir"]
-    model = load_eurosat_model(model_name, ckpt_dir, device, expected_classes=dataset_classes)
+    model = load_eurosat_model(
+        model_name, ckpt_dir, device, expected_classes=dataset_classes, variant=variant,
+    )
 
     n_params = sum(p.numel() for p in model.parameters())
     log.info(f"  Model params: {n_params:,}")
@@ -398,17 +408,21 @@ def main() -> None:
     # Last gate before the sweep: a C&W or JSMA run is hours of GPU time, and a
     # setup that scores ~0% here produces a full set of CSVs whose ASR is 0.0 no
     # matter how well the attack worked.
-    ft_record = load_finetune_record(model_name, REPO_ROOT, cfg["paths"]["results_dir"])
+    ft_record = load_finetune_record(
+        model_name, REPO_ROOT, cfg["paths"]["results_dir"], variant=variant,
+    )
     assert_clean_accuracy(
         measured=float(np.mean(clean_accs)),
         expected=ft_record.get("clean_accuracy") if ft_record else None,
-        context=f"{model_name} / EuroSAT",
+        context=f"{model_name}{f' [{variant}]' if variant else ''} / EuroSAT",
     )
 
     # Every attack gets its own results/<model>/<attack>/{tables,figures}/
     # folder, so runs made across many (model, attack) combinations stay
-    # easy to browse and compare later.
+    # easy to browse and compare later. Defended checkpoints get their own
+    # results/<model>_<variant>/ tree so baseline tables are never clobbered.
     results_root = REPO_ROOT / cfg["paths"]["results_dir"]
+    results_name = model_name if not variant else f"{model_name}_{variant}"
 
     all_rows: list[dict] = []
     summary_frames: list[pd.DataFrame] = []
@@ -437,7 +451,7 @@ def main() -> None:
         extra = f"  (max_iter={attack_cfg['max_iter']})" if "max_iter" in attack_cfg else ""
         log.info(f"Starting {spec['display']} ε sweep: {[round(e*255) for e in eps_values]}/255{extra}")
 
-        attack_dir  = results_root / model_name / attack_key
+        attack_dir  = results_root / results_name / attack_key
         tables_dir  = attack_dir / "tables"
         figures_dir = attack_dir / "figures"
         tables_dir.mkdir(parents=True, exist_ok=True)
@@ -478,9 +492,10 @@ def main() -> None:
         # ── raw per-subset results CSV (one row per ε × subset) ─────────────
         raw_df = pd.DataFrame(rows)
         raw_df.insert(1, "model",   model_name)
-        raw_df.insert(2, "dataset", "EuroSAT")
-        raw_df = raw_df[["attack", "model", "dataset"] +
-                         [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
+        raw_df.insert(2, "variant", variant or "baseline")
+        raw_df.insert(3, "dataset", "EuroSAT")
+        raw_df = raw_df[["attack", "model", "variant", "dataset"] +
+                         [c for c in raw_df.columns if c not in ("attack", "model", "variant", "dataset")]]
 
         raw_csv_path = tables_dir / f"raw{shard_tag}.csv"
         raw_df.to_csv(raw_csv_path, index=False)
@@ -491,7 +506,8 @@ def main() -> None:
             raw_df, group_cols=["attack", "eps", "eps_over_255"], metric_cols=METRIC_COLS,
         )
         summary_df.insert(1, "model",   model_name)
-        summary_df.insert(2, "dataset", "EuroSAT")
+        summary_df.insert(2, "variant", variant or "baseline")
+        summary_df.insert(3, "dataset", "EuroSAT")
 
         summary_csv_path = tables_dir / f"summary{shard_tag}.csv"
         summary_df.to_csv(summary_csv_path, index=False)
@@ -500,7 +516,7 @@ def main() -> None:
         # ── accuracy vs ε plot (mean ± 95% CI) ───────────────────────────────
         plot_accuracy_vs_eps(
             df=summary_df.sort_values("eps").reset_index(drop=True),
-            title=f"Phase 1 — {spec['display']}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
+            title=f"Phase 1 — {spec['display']}: {results_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
             save_path=figures_dir / f"accuracy_vs_eps{shard_tag}.png",
         )
 

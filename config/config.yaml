@@ -111,6 +111,39 @@ finetune:
     lr_schedule:   cosine    # CosineAnnealingLR over `epochs`
     augment:       true      # random flips + rotation (label-preserving for satellite tiles)
 
+# ----- Adversarial training (RQ4) ----------------------------
+# Same shared recipe as finetune.eurosat (optimiser, lr, schedule,
+# augmentation), with two declared deviations: doubled epochs (AT converges
+# more slowly) and best-robust checkpoint selection on a robust-validation
+# split carved from the training partition (guards against robust
+# overfitting, Rice et al. 2020). The 5,400-image test partition is never
+# touched during training or selection.
+defences:
+  adversarial_training:
+    epochs: 30
+    # Stratified fraction of the 21,600 training images held out for
+    # per-epoch robust-accuracy checkpoint selection.
+    robust_val_fraction: 0.1
+    # Selection attack: PGD-10 at the training budget, run on the
+    # robust-validation split after every epoch; the argmax epoch is kept.
+    selection:
+      eps:       0.03137   # 8/255
+      eps_step:  0.00784   # 2/255
+      num_steps: 10
+    # Inner attacks operate in the same [0,1] pixel space as the evaluation
+    # attacks (normalisation lives inside the model wrapper), so the training
+    # budget is identical to the evaluation budget.
+    variants:
+      at_pgd:              # matched defence (Madry et al. 2018)
+        attack:       pgd
+        eps:          0.03137   # 8/255
+        eps_step:     0.00784   # 2/255
+        num_steps:    7
+        random_start: true
+      at_fgsm:             # diagnostic — expected to catastrophically overfit
+        attack:       fgsm
+        eps:          0.03137   # 8/255
+
 # ----- Phase 0 pilot ----------------------------------------
 phase0:
   model:       resnet18

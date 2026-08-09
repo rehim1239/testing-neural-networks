@@ -172,7 +172,7 @@ def _claim_gpu(lock_dir: Path, num_gpus: int) -> int:
 
 
 def _get_worker_state(
-    cfg: dict, model_name: str, seed: int, n_repeats: int, subset_size: int,
+    cfg: dict, model_name: str, variant: str | None, seed: int, n_repeats: int, subset_size: int,
 ) -> dict:
     """
     Build (once per executor process) the fine-tuned model, ART classifier,
@@ -225,7 +225,9 @@ def _get_worker_state(
     )
 
     model = load_eurosat_model(
-        model_name, ckpt_dir, device, expected_classes=classes_from_loader(test_loader),
+        model_name, ckpt_dir, device,
+        expected_classes=classes_from_loader(test_loader),
+        variant=variant,
     )
     classifier = build_art_classifier(
         model=model,
@@ -242,11 +244,13 @@ def _get_worker_state(
     # cached into clean_preds, so this costs nothing — subset 0's cell would
     # have computed it anyway.
     clean_preds_0 = np.argmax(classifier.predict(subsets[0]["x"]), axis=1)
-    ft_record = load_finetune_record(model_name, REPO_ROOT, cfg["paths"]["results_dir"])
+    ft_record = load_finetune_record(
+        model_name, REPO_ROOT, cfg["paths"]["results_dir"], variant=variant,
+    )
     assert_clean_accuracy(
         measured=float(np.mean(subsets[0]["y"] == clean_preds_0)),
         expected=ft_record.get("clean_accuracy") if ft_record else None,
-        context=f"{model_name} / EuroSAT, worker on {device}, subset 0",
+        context=f"{model_name}{f' [{variant}]' if variant else ''} / EuroSAT, worker on {device}, subset 0",
     )
 
     _WORKER_STATE.update({
@@ -261,7 +265,8 @@ def _get_worker_state(
 
 
 def _run_one_cell(
-    task: dict, cfg: dict, model_name: str, seed: int, n_repeats: int, subset_size: int,
+    task: dict, cfg: dict, model_name: str, variant: str | None,
+    seed: int, n_repeats: int, subset_size: int,
 ) -> dict:
     """
     Run one (attack, ε, subset) cell. Executed on a Spark executor — must be
@@ -279,7 +284,7 @@ def _run_one_cell(
     from utils.metrics import summarise_attack
     from utils.visualization import EUROSAT_CLASSES, plot_adversarial_examples
 
-    state = _get_worker_state(cfg, model_name, seed, n_repeats, subset_size)
+    state = _get_worker_state(cfg, model_name, variant, seed, n_repeats, subset_size)
     classifier = state["classifier"]
     subset = state["subsets"][task["subset_idx"]]
     x_sub, y_sub = subset["x"], subset["y"]
@@ -339,9 +344,12 @@ def _run_one_cell(
     row["executor_device"] = state["device"]
 
     # Same results/<model>/<attack>/ layout run_eurosat.py writes to, so
-    # Spark and non-Spark runs of the same attack land in one place.
+    # Spark and non-Spark runs of the same attack land in one place. Defended
+    # checkpoints get their own results/<model>_<variant>/ tree so a sweep
+    # against them can never clobber the baseline tables.
     attack_key = ATTACK_DISPLAY_TO_KEY[task["attack"]]
-    attack_dir = REPO_ROOT / cfg["paths"]["results_dir"] / model_name / attack_key
+    results_name = model_name if not variant else f"{model_name}_{variant}"
+    attack_dir = REPO_ROOT / cfg["paths"]["results_dir"] / results_name / attack_key
     tables_dir = attack_dir / "tables"
     figures_dir = attack_dir / "figures"
 
@@ -454,6 +462,13 @@ def parse_args() -> argparse.Namespace:
              "against run_eurosat.py's serial runtime.",
     )
     p.add_argument("--model",       type=str, default=None, help="Override config phase1.model")
+    p.add_argument(
+        "--variant", type=str, default=None,
+        help="Defence-variant suffix selecting a hardened checkpoint (e.g. at_pgd, at_fgsm, "
+             "at_pgd_s43). Loads models/checkpoints/<model>_<variant>_eurosat.pt and writes "
+             "results under results/<model>_<variant>/ so baseline tables are never touched. "
+             "Omit for the standard fine-tuned checkpoint.",
+    )
     p.add_argument("--num_samples", type=int, default=None, help="Override config num_samples (None = full test split pool)")
     p.add_argument("--n_repeats",   type=int, default=None, help="Override config phase1.n_repeats (number of subsets per cell)")
     p.add_argument("--subset_size", type=int, default=None, help="Override config phase1.subset_size (images per subset)")
@@ -484,6 +499,7 @@ def main() -> None:
     p1_cfg = cfg["phase1"]
 
     model_name  = args.model       if args.model       is not None else p1_cfg["model"]
+    variant     = args.variant
     n_repeats   = args.n_repeats   if args.n_repeats   is not None else p1_cfg["n_repeats"]
     subset_size = args.subset_size if args.subset_size is not None else p1_cfg["subset_size"]
     if args.num_samples is not None:
@@ -512,7 +528,8 @@ def main() -> None:
     seed = cfg["seed"]
 
     log.info("=" * 60)
-    log.info(f"Phase 1 White-box (Spark) — {' + '.join(attacks_to_run)} × {model_name} × EuroSAT")
+    log.info(f"Phase 1 White-box (Spark) — {' + '.join(attacks_to_run)} × "
+             f"{model_name}{f' [{variant}]' if variant else ''} × EuroSAT")
     log.info(f"  eval pool:     {p1_cfg.get('num_samples') or 'full held-out test split'}")
     log.info(f"  n_repeats:     {n_repeats}")
     log.info(f"  subset_size:   {subset_size}")
@@ -523,7 +540,9 @@ def main() -> None:
     tasks = build_tasks(cfg, n_repeats, attacks_to_run)
     log.info(f"Built {len(tasks)} (attack, ε, subset) tasks")
 
-    conf = SparkConf().setAppName(f"phase1-eurosat-{attacks_slug}-{model_name}")
+    conf = SparkConf().setAppName(
+        f"phase1-eurosat-{attacks_slug}-{model_name}{f'-{variant}' if variant else ''}"
+    )
     sc = SparkContext(conf=conf)
     sc.setLogLevel("WARN")
 
@@ -535,7 +554,7 @@ def main() -> None:
         rdd = sc.parallelize(tasks, numSlices=len(tasks))
         t0 = time.perf_counter()
         rows = rdd.map(
-            lambda t: _run_one_cell(t, cfg, model_name, seed, n_repeats, subset_size)
+            lambda t: _run_one_cell(t, cfg, model_name, variant, seed, n_repeats, subset_size)
         ).collect()
         wall_elapsed = time.perf_counter() - t0
         log.info(f"All {len(rows)} tasks completed in {wall_elapsed:.1f}s wall-clock")
@@ -546,20 +565,22 @@ def main() -> None:
     #    attack — same layout run_eurosat.py writes to ─────────────────────
     raw_df = pd.DataFrame(rows)
     raw_df.insert(1, "model",   model_name)
-    raw_df.insert(2, "dataset", "EuroSAT")
-    raw_df = raw_df[["attack", "model", "dataset"] +
-                     [c for c in raw_df.columns if c not in ("attack", "model", "dataset")]]
+    raw_df.insert(2, "variant", variant or "baseline")
+    raw_df.insert(3, "dataset", "EuroSAT")
+    raw_df = raw_df[["attack", "model", "variant", "dataset"] +
+                     [c for c in raw_df.columns if c not in ("attack", "model", "variant", "dataset")]]
 
     import matplotlib
     matplotlib.use("Agg")
     from utils.visualization import plot_accuracy_vs_eps
 
     results_root = REPO_ROOT / cfg["paths"]["results_dir"]
+    results_name = model_name if not variant else f"{model_name}_{variant}"
     summary_frames: list[pd.DataFrame] = []
     for attack_display, attack_raw_df in raw_df.groupby("attack", sort=False):
         attack_key = ATTACK_DISPLAY_TO_KEY[attack_display]
-        tables_dir  = results_root / model_name / attack_key / "tables"
-        figures_dir = results_root / model_name / attack_key / "figures"
+        tables_dir  = results_root / results_name / attack_key / "tables"
+        figures_dir = results_root / results_name / attack_key / "figures"
         tables_dir.mkdir(parents=True, exist_ok=True)
         figures_dir.mkdir(parents=True, exist_ok=True)
 
@@ -572,7 +593,8 @@ def main() -> None:
             attack_raw_df, group_cols=["attack", "eps", "eps_over_255"], metric_cols=METRIC_COLS,
         )
         attack_summary_df.insert(1, "model",   model_name)
-        attack_summary_df.insert(2, "dataset", "EuroSAT")
+        attack_summary_df.insert(2, "variant", variant or "baseline")
+        attack_summary_df.insert(3, "dataset", "EuroSAT")
 
         summary_csv_path = tables_dir / "summary.csv"
         attack_summary_df.to_csv(summary_csv_path, index=False)
@@ -580,7 +602,7 @@ def main() -> None:
 
         plot_accuracy_vs_eps(
             df=attack_summary_df.sort_values("eps").reset_index(drop=True),
-            title=f"Phase 1 — {attack_display}: {model_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
+            title=f"Phase 1 — {attack_display}: {results_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
             save_path=figures_dir / "accuracy_vs_eps.png",
         )
         summary_frames.append(attack_summary_df)

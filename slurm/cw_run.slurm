@@ -58,6 +58,17 @@ ATTACKS="cw"
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
 MODEL=mobilenet_v2
 
+# EDIT: defence variant to attack ("" = baseline fine-tuned checkpoint).
+# Non-empty values (at_pgd / at_fgsm / at_pgd_s43 ...) load
+# models/checkpoints/${MODEL}_${VARIANT}_eurosat.pt and write results under
+# results/${MODEL}_${VARIANT}/ — checkpoint produced beforehand by
+# `python defences/adversarial_training.py --model $MODEL --variant <v>`.
+# For defended checkpoints, drop N_REPEATS to 10: a declared budget asymmetry
+# (phase-2 plan §4.6) — C&W's per-subset spread is tight enough that 10
+# subsets already give a usable CI, and analyse_significance pairs a
+# 10-repeat run against the baseline's 30 over the shared seed prefix.
+VARIANT=""
+
 # EDIT: protocol size for this run. Defaults below match the Colab smoke
 # test (n_repeats=1, subset_size=1000, batch_size=128, cw_max_iter=10,
 # cw_binary_search_steps=2) so the wall-clock this job logs is directly
@@ -135,6 +146,7 @@ spark-submit \
     --config config/config.yaml \
     --attacks "$ATTACKS" \
     --model "$MODEL" \
+    ${VARIANT:+--variant "$VARIANT"} \
     --n_repeats "$N_REPEATS" \
     --subset_size "$SUBSET_SIZE" \
     --batch_size "$BATCH_SIZE" \
@@ -152,7 +164,7 @@ spark-submit \
 #
 # `set -euo pipefail` plus spark-submit above means this is only reached when
 # the run actually succeeded, so a failed job never archives a stale table.
-TABLES_DIR="results/${MODEL}/${ATTACKS}/tables"
+TABLES_DIR="results/${MODEL}${VARIANT:+_$VARIANT}/${ATTACKS}/tables"
 ARCHIVE_DIR="${TABLES_DIR}/runs"
 mkdir -p "$ARCHIVE_DIR"
 TAG="iter${CW_MAX_ITER}_bss${CW_BINARY_SEARCH_STEPS}_rep${N_REPEATS}_job${SLURM_JOB_ID}"

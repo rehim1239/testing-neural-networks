@@ -12,7 +12,7 @@ script verifies that before computing anything — if two attacks were run with
 different seeds the pairing is void and the output would be quietly wrong, so
 that case aborts rather than falling back to an unpaired test.
 
-Three families of comparison are produced, each Holm-corrected on its own
+Four families of comparison are produced, each Holm-corrected on its own
 (pooling unrelated families only costs power):
 
   budget   - within one bounded attack, does raising eps help?
@@ -20,6 +20,20 @@ Three families of comparison are produced, each Holm-corrected on its own
   minimal  - the unbounded attacks (C&W, JSMA), which have no eps and so are
              compared on the size of the perturbation they need rather than on
              a shared budget.
+  defence  - with --variants, baseline vs adversarially trained checkpoints at
+             fixed (attack, eps). The budget/attack/minimal families are also
+             re-derived within each variant (family names suffixed "[variant]"
+             so Holm stays within-family), which is what answers RQ4's second
+             clause: does the attack ordering survive hardening?
+
+Repeat-count asymmetry: the defended C&W/JSMA sweeps run 10 repeats against
+the baseline's 30 (a declared budget asymmetry — phase-2 plan §4.6). Subset
+seeds are prefix-stable (utils/repeated_sampling.derive_subset_seeds), so a
+shorter run is an exact prefix of a longer one and every comparison is paired
+over the shared prefix; check_pairing verifies the prefix property and aborts
+on anything else. Rows where the paired differences have zero variance (e.g.
+ASR pinned at 1.0 in both configurations) carry test_applicable=False — quote
+the means, not a test statistic, for those.
 
 A caveat when reading the --metric mean_l2 output: a norm-bounded attack's L2
 norm is fixed almost entirely by its eps, so those differences barely vary
@@ -34,9 +48,12 @@ Usage
     python experiments/phase1_whitebox/analyse_significance.py
     python experiments/phase1_whitebox/analyse_significance.py --model vgg16_bn
     python experiments/phase1_whitebox/analyse_significance.py --metric asr
+    python experiments/phase1_whitebox/analyse_significance.py --model resnet18 \
+        --variants at_pgd,at_fgsm
 
 Writes results/tables/phase1_significance_effectsizes[_omnibus].csv, suffixed
-with the model name for anything other than the default resnet18.
+with the model name for anything other than the default resnet18, and with
+"_defence" when --variants is given.
 """
 
 from __future__ import annotations
@@ -75,7 +92,9 @@ DISPLAY = {"fgsm": "FGSM", "ifgsm": "I-FGSM", "pgd": "PGD", "cw": "C&W", "jsma":
 PROPORTION_METRICS = {"clean_acc", "adv_acc", "asr"}
 
 
-def check_dataset_provenance(model: str, results_dir: Path, allow_partial: bool) -> None:
+def check_dataset_provenance(
+    model: str, results_dir: Path, allow_partial: bool, variant: str | None = None,
+) -> None:
     """
     Refuse to publish statistics computed on a truncated copy of EuroSAT.
 
@@ -89,10 +108,11 @@ def check_dataset_provenance(model: str, results_dir: Path, allow_partial: bool)
     Nothing downstream can detect this, so it is checked here from the record
     fine-tuning wrote, before any statistics are produced.
     """
-    record = load_finetune_record(model, REPO_ROOT, results_dir)
+    record = load_finetune_record(model, REPO_ROOT, results_dir, variant=variant)
+    name = model if not variant else f"{model}_{variant}"
     if record is None:
         log.warning(
-            f"no fine-tune record for {model} — cannot confirm it was trained on the full "
+            f"no fine-tune record for {name} — cannot confirm it was trained on the full "
             f"{EUROSAT_TOTAL_IMAGES}-image dataset. Proceeding, but verify before quoting."
         )
         return
@@ -105,7 +125,7 @@ def check_dataset_provenance(model: str, results_dir: Path, allow_partial: bool)
         return
 
     message = (
-        f"{model} was fine-tuned on {total} images ({n_train} train + {n_test} test), not the "
+        f"{name} was fine-tuned on {total} images ({n_train} train + {n_test} test), not the "
         f"canonical {EUROSAT_TOTAL_IMAGES}. Its class indices come from a truncated directory "
         f"listing, so its accuracies describe a different label set and must not be compared "
         f"with results from the full dataset.\n"
@@ -118,46 +138,63 @@ def check_dataset_provenance(model: str, results_dir: Path, allow_partial: bool)
     log.warning(message)
 
 
-def load_per_subset(results_dir: Path, model: str) -> dict[tuple[str, int], pd.DataFrame]:
+def load_per_subset(
+    results_dir: Path, model: str, variants: list[str],
+) -> dict[tuple[str, str, int], pd.DataFrame]:
     """
-    Load every attack's raw.csv for `model`, keyed by (attack, eps_over_255).
+    Load every attack's raw.csv for `model`, keyed by (variant, attack,
+    eps_over_255). The baseline lives under results/<model>/; a defence
+    variant v under results/<model>_<v>/ (written by the sweep's --variant).
 
     Each value is sorted by subset_idx so that positionally-aligned rows across
     two configurations refer to the same subset.
     """
-    configs: dict[tuple[str, int], pd.DataFrame] = {}
-    for attack in BOUNDED_ATTACKS + UNBOUNDED_ATTACKS:
-        path = results_dir / model / attack / "tables" / "raw.csv"
-        if not path.exists():
-            log.warning(f"no results for {model}/{attack} ({path}) — skipping")
-            continue
-        df = pd.read_csv(path)
-        for eps, group in df.groupby("eps_over_255"):
-            configs[(attack, int(eps))] = group.sort_values("subset_idx").reset_index(drop=True)
-        log.info(f"loaded {model}/{attack}: {len(df)} rows, eps {sorted(df.eps_over_255.unique())}")
+    configs: dict[tuple[str, str, int], pd.DataFrame] = {}
+    for variant in ["baseline"] + variants:
+        results_name = model if variant == "baseline" else f"{model}_{variant}"
+        for attack in BOUNDED_ATTACKS + UNBOUNDED_ATTACKS:
+            path = results_dir / results_name / attack / "tables" / "raw.csv"
+            if not path.exists():
+                log.warning(f"no results for {results_name}/{attack} ({path}) — skipping")
+                continue
+            df = pd.read_csv(path)
+            for eps, group in df.groupby("eps_over_255"):
+                configs[(variant, attack, int(eps))] = (
+                    group.sort_values("subset_idx").reset_index(drop=True)
+                )
+            log.info(f"loaded {results_name}/{attack}: {len(df)} rows, "
+                     f"eps {sorted(df.eps_over_255.unique())}")
     if not configs:
         raise SystemExit(f"No raw.csv found under {results_dir / model} — nothing to analyse.")
     return configs
 
 
-def check_pairing(configs: dict[tuple[str, int], pd.DataFrame]) -> None:
+def check_pairing(configs: dict[tuple[str, str, int], pd.DataFrame]) -> None:
     """
-    Every configuration must have been measured on the same subsets, in the
-    same order. Anything else voids the pairing that all of these tests assume.
+    Every configuration must have been measured on the canonical subset
+    sequence. Configurations may cover different *numbers* of subsets (the
+    defended C&W/JSMA sweeps run 10 repeats against the baseline's 30 — a
+    declared budget asymmetry), but a shorter run must be an exact prefix of
+    the longest: derive_subset_seeds is prefix-stable, so any run launched
+    from the master seed satisfies this, and anything else voids the pairing.
+    Comparisons downstream align on the shared prefix.
     """
-    reference_key, reference = next(iter(configs.items()))
-    ref_seeds = reference["subset_seed"].tolist()
+    longest_key = max(configs, key=lambda k: len(configs[k]))
+    ref_seeds = configs[longest_key]["subset_seed"].tolist()
     for key, df in configs.items():
         seeds = df["subset_seed"].tolist()
-        if seeds != ref_seeds:
+        if seeds != ref_seeds[: len(seeds)]:
             raise SystemExit(
-                f"Subset seeds differ between {reference_key} and {key}: these runs did not use "
-                f"the same subsets, so they cannot be compared pairwise.\n"
-                f"  {reference_key}: {len(ref_seeds)} subsets, first={ref_seeds[:2]}\n"
+                f"Subset seeds of {key} are not a prefix of {longest_key}'s: these runs did not "
+                f"draw from the same canonical subset sequence, so they cannot be compared "
+                f"pairwise.\n"
+                f"  {longest_key}: {len(ref_seeds)} subsets, first={ref_seeds[:2]}\n"
                 f"  {key}: {len(seeds)} subsets, first={seeds[:2]}\n"
-                f"Re-run the odd one out with the same --n_repeats and master seed."
+                f"Re-run the odd one out with the same master seed (and no --repeat_offset)."
             )
-    log.info(f"pairing verified: {len(configs)} configurations on {len(ref_seeds)} common subsets")
+    lengths = sorted({len(df) for df in configs.values()})
+    log.info(f"pairing verified: {len(configs)} configurations, subset counts {lengths} "
+             f"(comparisons align on the shared prefix)")
 
 
 def label(attack: str, eps: int) -> str:
@@ -166,10 +203,17 @@ def label(attack: str, eps: int) -> str:
 
 
 def build_comparisons(
-    configs: dict[tuple[str, int], pd.DataFrame], metric: str
+    configs: dict[tuple[str, str, int], pd.DataFrame], metric: str
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Build the pairwise and omnibus tables for `metric`.
+
+    The budget/attack/minimal families are derived within each variant present
+    (family names suffixed "[variant]" for non-baseline, so Holm adjustment
+    stays within-family); a "defence" family compares variants against each
+    other at fixed (attack, eps). Configurations with different repeat counts
+    are compared over their shared subset-seed prefix (verified by
+    check_pairing).
 
     Returns (pairwise, omnibus) DataFrames. Both carry a `family` column; Holm
     adjustment is applied within each family of the pairwise table.
@@ -177,78 +221,125 @@ def build_comparisons(
     scale = 100.0 if metric in PROPORTION_METRICS else 1.0
     unit = "pp" if metric in PROPORTION_METRICS else metric
 
-    def values(attack: str, eps: int):
-        return configs[(attack, eps)][metric].to_numpy()
+    variants = sorted({v for v, _, _ in configs}, key=lambda v: (v != "baseline", v))
 
-    present_bounded = [a for a in BOUNDED_ATTACKS if any(k[0] == a for k in configs)]
-    present_unbounded = [a for a in UNBOUNDED_ATTACKS if any(k[0] == a for k in configs)]
-    eps_levels = sorted({eps for attack, eps in configs if attack in present_bounded})
+    def values(variant: str, attack: str, eps: int):
+        return configs[(variant, attack, eps)][metric].to_numpy()
+
+    def paired(key_a: tuple, key_b: tuple, comparison_label: str) -> dict:
+        """Paired comparison over the shared subset prefix of two configs."""
+        a = configs[key_a][metric].to_numpy()
+        b = configs[key_b][metric].to_numpy()
+        n = min(a.size, b.size)
+        return paired_comparison(a[:n], b[:n], label=comparison_label, scale=scale)
 
     pairwise: list[dict] = []
     omnibus: list[dict] = []
 
-    # ── family "budget": the eps ladder within each bounded attack ──────────
-    # Adjacent rungs only. Comparing 2/255 against 16/255 directly would be a
-    # foregone conclusion; the question worth testing is whether each doubling
-    # still buys anything, which is where I-FGSM and PGD saturate.
-    for attack in present_bounded:
-        for lo, hi in zip(eps_levels, eps_levels[1:]):
-            row = paired_comparison(
-                values(attack, lo), values(attack, hi),
-                label=f"{DISPLAY[attack]}: eps {lo} vs {hi}/255 ({metric})",
-                scale=scale,
-            )
-            pairwise.append({**row, "family": "budget", "metric": metric, "unit": unit})
-        if len(eps_levels) >= 3:
-            omnibus.append({
-                **friedman_omnibus({f"{lo}/255": values(attack, lo) for lo in eps_levels}),
-                "family": "budget", "metric": metric, "scope": DISPLAY[attack],
-            })
+    for variant in variants:
+        tag = "" if variant == "baseline" else f"[{variant}]"
 
-    # ── family "attack": bounded attacks against each other at fixed eps ────
-    for eps in eps_levels:
-        for a, b in combinations(present_bounded, 2):
-            row = paired_comparison(
-                values(a, eps), values(b, eps),
-                label=f"{DISPLAY[a]} vs {DISPLAY[b]} @ eps={eps}/255 ({metric})",
-                scale=scale,
-            )
-            pairwise.append({**row, "family": "attack", "metric": metric, "unit": unit})
-        if len(present_bounded) >= 3:
-            omnibus.append({
-                **friedman_omnibus({DISPLAY[a]: values(a, eps) for a in present_bounded}),
-                "family": "attack", "metric": metric, "scope": f"eps={eps}/255",
-            })
+        def fam(name: str) -> str:
+            return f"{name}{tag}"
 
-    # ── family "minimal": the unbounded attacks ─────────────────────────────
-    # C&W and JSMA cap nothing, so they always succeed and their ASR carries no
-    # information. What distinguishes them is the perturbation they need, so
-    # they are compared against the *tightest* bounded budget — the one whose
-    # perturbation size they are closest to competing with.
-    if present_unbounded:
-        tightest = eps_levels[0] if eps_levels else None
-        for a, b in combinations(present_unbounded, 2):
-            row = paired_comparison(
-                values(a, 0), values(b, 0),
-                label=f"{DISPLAY[a]} vs {DISPLAY[b]} ({metric})",
-                scale=scale,
-            )
-            pairwise.append({**row, "family": "minimal", "metric": metric, "unit": unit})
-        if tightest is not None:
-            for u in present_unbounded:
-                for a in present_bounded:
-                    row = paired_comparison(
-                        values(u, 0), values(a, tightest),
-                        label=f"{DISPLAY[u]} vs {DISPLAY[a]} @ eps={tightest}/255 ({metric})",
-                        scale=scale,
-                    )
-                    pairwise.append({**row, "family": "minimal", "metric": metric, "unit": unit})
-            if len(present_unbounded) + len(present_bounded) >= 3:
-                cols = {DISPLAY[u]: values(u, 0) for u in present_unbounded}
-                cols.update({label(a, tightest): values(a, tightest) for a in present_bounded})
+        present_bounded = [
+            a for a in BOUNDED_ATTACKS if any(v == variant and at == a for v, at, _ in configs)
+        ]
+        present_unbounded = [
+            a for a in UNBOUNDED_ATTACKS if any(v == variant and at == a for v, at, _ in configs)
+        ]
+        eps_levels = sorted({
+            eps for v, attack, eps in configs if v == variant and attack in present_bounded
+        })
+
+        # ── family "budget": the eps ladder within each bounded attack ──────
+        # Adjacent rungs only. Comparing 2/255 against 16/255 directly would be
+        # a foregone conclusion; the question worth testing is whether each
+        # doubling still buys anything, which is where I-FGSM and PGD saturate.
+        for attack in present_bounded:
+            for lo, hi in zip(eps_levels, eps_levels[1:]):
+                row = paired(
+                    (variant, attack, lo), (variant, attack, hi),
+                    f"{DISPLAY[attack]}{tag}: eps {lo} vs {hi}/255 ({metric})",
+                )
+                pairwise.append({**row, "family": fam("budget"), "metric": metric, "unit": unit})
+            if len(eps_levels) >= 3:
                 omnibus.append({
-                    **friedman_omnibus(cols),
-                    "family": "minimal", "metric": metric, "scope": f"unbounded vs eps={tightest}/255",
+                    **friedman_omnibus({f"{lo}/255": values(variant, attack, lo) for lo in eps_levels}),
+                    "family": fam("budget"), "metric": metric, "scope": f"{DISPLAY[attack]}{tag}",
+                })
+
+        # ── family "attack": bounded attacks against each other at fixed eps ─
+        for eps in eps_levels:
+            for a, b in combinations(present_bounded, 2):
+                row = paired(
+                    (variant, a, eps), (variant, b, eps),
+                    f"{DISPLAY[a]} vs {DISPLAY[b]}{tag} @ eps={eps}/255 ({metric})",
+                )
+                pairwise.append({**row, "family": fam("attack"), "metric": metric, "unit": unit})
+            if len(present_bounded) >= 3:
+                omnibus.append({
+                    **friedman_omnibus({DISPLAY[a]: values(variant, a, eps) for a in present_bounded}),
+                    "family": fam("attack"), "metric": metric, "scope": f"eps={eps}/255{tag}",
+                })
+
+        # ── family "minimal": the unbounded attacks ─────────────────────────
+        # C&W and JSMA cap nothing, so they always succeed and their ASR
+        # carries no information. What distinguishes them is the perturbation
+        # they need, so they are compared against the *tightest* bounded
+        # budget — the one whose perturbation size they are closest to
+        # competing with.
+        if present_unbounded:
+            tightest = eps_levels[0] if eps_levels else None
+            for a, b in combinations(present_unbounded, 2):
+                row = paired(
+                    (variant, a, 0), (variant, b, 0),
+                    f"{DISPLAY[a]} vs {DISPLAY[b]}{tag} ({metric})",
+                )
+                pairwise.append({**row, "family": fam("minimal"), "metric": metric, "unit": unit})
+            if tightest is not None:
+                for u in present_unbounded:
+                    for a in present_bounded:
+                        row = paired(
+                            (variant, u, 0), (variant, a, tightest),
+                            f"{DISPLAY[u]} vs {DISPLAY[a]}{tag} @ eps={tightest}/255 ({metric})",
+                        )
+                        pairwise.append({**row, "family": fam("minimal"), "metric": metric, "unit": unit})
+                if len(present_unbounded) + len(present_bounded) >= 3:
+                    n_common = min(
+                        len(configs[(variant, u, 0)]) for u in present_unbounded
+                    )
+                    n_common = min(n_common, *(
+                        len(configs[(variant, a, tightest)]) for a in present_bounded
+                    ))
+                    cols = {DISPLAY[u]: values(variant, u, 0)[:n_common] for u in present_unbounded}
+                    cols.update({
+                        label(a, tightest): values(variant, a, tightest)[:n_common]
+                        for a in present_bounded
+                    })
+                    omnibus.append({
+                        **friedman_omnibus(cols),
+                        "family": fam("minimal"), "metric": metric,
+                        "scope": f"unbounded vs eps={tightest}/255{tag}",
+                    })
+
+    # ── family "defence": variants against each other at fixed (attack, eps) ─
+    # This is the RQ4 family proper: how much did hardening move the metric,
+    # per attack and budget, paired over the shared subsets.
+    if len(variants) > 1:
+        for attack, eps in sorted({(a, e) for _, a, e in configs}):
+            present = [v for v in variants if (v, attack, eps) in configs]
+            for va, vb in combinations(present, 2):
+                row = paired(
+                    (va, attack, eps), (vb, attack, eps),
+                    f"{va} vs {vb} on {label(attack, eps)} ({metric})",
+                )
+                pairwise.append({**row, "family": "defence", "metric": metric, "unit": unit})
+            if len(present) >= 3:
+                n_common = min(len(configs[(v, attack, eps)]) for v in present)
+                omnibus.append({
+                    **friedman_omnibus({v: values(v, attack, eps)[:n_common] for v in present}),
+                    "family": "defence", "metric": metric, "scope": label(attack, eps),
                 })
 
     pairwise_df = pd.DataFrame(pairwise)
@@ -259,6 +350,10 @@ def build_comparisons(
     pairwise_df["p_holm_adj_wilcoxon"] = pairwise_df.groupby("family")["p_wilcoxon"].transform(
         lambda p: holm_adjust(p.to_numpy())
     )
+    # Zero-variance differences (ceiling/floor effects — e.g. ASR pinned at
+    # 1.0 in both configurations) make every test statistic degenerate. Flag
+    # them so the write-up quotes the means instead of a p-value.
+    pairwise_df["test_applicable"] = pairwise_df["sd_diff"] > 0
 
     columns = [
         "family", "comparison", "metric", "unit", "n",
@@ -266,6 +361,7 @@ def build_comparisons(
         "t", "df", "p_ttest", "p_holm_adj",
         "W", "p_wilcoxon", "p_holm_adj_wilcoxon",
         "cohen_dz", "hedges_gz", "rank_biserial", "prob_superiority",
+        "test_applicable",
     ]
     omnibus_df = pd.DataFrame(omnibus)
     if not omnibus_df.empty:
@@ -279,6 +375,10 @@ def build_comparisons(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", default="resnet18", help="backbone whose results to analyse")
+    parser.add_argument("--variants", default=None,
+                        help="comma-separated defence variants to compare against the baseline "
+                             "(e.g. at_pgd,at_fgsm) — reads results/<model>_<variant>/ and adds "
+                             "the 'defence' comparison family")
     parser.add_argument("--metric", default="adv_acc",
                         help="metric to compare (adv_acc, asr, mean_l2, mean_linf, ...)")
     parser.add_argument("--results-dir", default="results", type=Path)
@@ -291,8 +391,12 @@ def main() -> None:
     out_dir = args.out_dir or args.results_dir / "tables"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    variants = [v.strip() for v in args.variants.split(",")] if args.variants else []
+
     check_dataset_provenance(args.model, args.results_dir, args.allow_partial_dataset)
-    configs = load_per_subset(args.results_dir, args.model)
+    for v in variants:
+        check_dataset_provenance(args.model, args.results_dir, args.allow_partial_dataset, variant=v)
+    configs = load_per_subset(args.results_dir, args.model, variants)
     check_pairing(configs)
 
     missing = [k for k, df in configs.items() if args.metric not in df.columns]
@@ -302,8 +406,11 @@ def main() -> None:
     pairwise, omnibus = build_comparisons(configs, args.metric)
 
     # Only the default configuration keeps the bare filename, so re-running for
-    # another model or metric can never silently overwrite the headline tables.
+    # another model, metric, or variant set can never silently overwrite the
+    # headline tables.
     parts = [args.model] if args.model != "resnet18" else []
+    if variants:
+        parts.append("defence")
     if args.metric != "adv_acc":
         parts.append(args.metric)
     suffix = ("_" + "_".join(parts)) if parts else ""

@@ -47,6 +47,13 @@ ATTACKS="ifgsm"
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
 MODEL=mobilenet_v2
 
+# EDIT: defence variant to attack ("" = baseline fine-tuned checkpoint).
+# Non-empty values (at_pgd / at_fgsm / at_pgd_s43 ...) load
+# models/checkpoints/${MODEL}_${VARIANT}_eurosat.pt and write results under
+# results/${MODEL}_${VARIANT}/ — checkpoint produced beforehand by
+# `python defences/adversarial_training.py --model $MODEL --variant <v>`.
+VARIANT=""
+
 N_REPEATS=30
 SUBSET_SIZE=1000
 BATCH_SIZE=128
@@ -109,6 +116,7 @@ spark-submit \
     --config config/config.yaml \
     --attacks "$ATTACKS" \
     --model "$MODEL" \
+    ${VARIANT:+--variant "$VARIANT"} \
     --n_repeats "$N_REPEATS" \
     --subset_size "$SUBSET_SIZE" \
     --batch_size "$BATCH_SIZE"
@@ -124,7 +132,7 @@ spark-submit \
 #
 # `set -euo pipefail` plus spark-submit above means this is only reached when
 # the run actually succeeded, so a failed job never archives a stale table.
-TABLES_DIR="results/${MODEL}/${ATTACKS}/tables"
+TABLES_DIR="results/${MODEL}${VARIANT:+_$VARIANT}/${ATTACKS}/tables"
 ARCHIVE_DIR="${TABLES_DIR}/runs"
 mkdir -p "$ARCHIVE_DIR"
 TAG="rep${N_REPEATS}_job${SLURM_JOB_ID}"

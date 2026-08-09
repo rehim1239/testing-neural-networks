@@ -26,24 +26,34 @@ class SanityCheckError(RuntimeError):
 
 
 def load_finetune_record(
-    model_name: str, repo_root: str | Path, results_dir: str | Path = "results",
+    model_name: str,
+    repo_root: str | Path,
+    results_dir: str | Path = "results",
+    variant: str | None = None,
 ) -> dict | None:
     """
     Read the fine-tuning record for `model_name` — the recipe and clean
-    accuracy finetune_eurosat.py saved alongside the checkpoint.
+    accuracy finetune_eurosat.py (or, for a defence `variant`,
+    defences/adversarial_training.py) saved alongside the checkpoint.
 
-    Tries results/tables/finetune_<model>_eurosat.json first, then falls back
-    to the checkpoint's class manifest (which also carries clean_accuracy).
-    Returns None if neither exists.
+    The record must belong to the same variant as the checkpoint being
+    evaluated: an adversarially trained model has deliberately lower clean
+    accuracy, and comparing it against the *baseline* record would either trip
+    the clean-accuracy gate spuriously or, worse, mask a real problem.
+
+    Tries results/tables/finetune_<qualified>_eurosat.json first, then falls
+    back to the checkpoint's class manifest (which also carries
+    clean_accuracy). Returns None if neither exists.
     """
     repo_root = Path(repo_root)
+    qualified = model_name if not variant else f"{model_name}_{variant}"
 
-    record_path = repo_root / results_dir / "tables" / f"finetune_{model_name}_eurosat.json"
+    record_path = repo_root / results_dir / "tables" / f"finetune_{qualified}_eurosat.json"
     if record_path.exists():
         with open(record_path) as f:
             return json.load(f)
 
-    manifest_path = repo_root / "models" / "checkpoints" / f"{model_name}_eurosat.classes.json"
+    manifest_path = repo_root / "models" / "checkpoints" / f"{qualified}_eurosat.classes.json"
     if manifest_path.exists():
         with open(manifest_path) as f:
             return json.load(f)

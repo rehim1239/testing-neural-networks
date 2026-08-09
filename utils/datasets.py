@@ -279,6 +279,68 @@ def get_eurosat_loaders(
     return train_loader, test_loader
 
 
+def get_eurosat_train_val_loaders(
+    data_dir: str = "./data",
+    batch_size: int = 128,
+    test_fraction: float = 0.2,
+    robust_val_fraction: float = 0.1,
+    num_workers: int = 2,
+    seed: int = 42,
+    augment_train: bool = False,
+    verify: bool = True,
+) -> tuple[DataLoader, DataLoader, DataLoader]:
+    """
+    The canonical EuroSAT split plus a robust-validation split for
+    adversarial-training checkpoint selection (design: phase-2 plan §4.3).
+
+    Reproduces exactly the same train/test partition as get_eurosat_loaders
+    (same `_eurosat_stratified_split`, same seed), then carves a stratified
+    `robust_val_fraction` out of the *training* indices. The test partition is
+    identical to the one every attack sweep evaluates on and is never used for
+    training or checkpoint selection — otherwise selection would leak into
+    every number downstream.
+
+    Returns:
+        (train_loader, robust_val_loader, test_loader). The robust-val loader
+        uses the eval transform (no augmentation) and no shuffling.
+    """
+    train_transform = _EUROSAT_TRAIN_TRANSFORM if augment_train else _EUROSAT_EVAL_TRANSFORM
+
+    train_full = datasets.EuroSAT(root=data_dir, download=False, transform=train_transform)
+    eval_full  = datasets.EuroSAT(root=data_dir, download=False, transform=_EUROSAT_EVAL_TRANSFORM)
+
+    if verify:
+        verify_eurosat_dataset(train_full, strict=True)
+
+    targets = np.array(train_full.targets)
+    train_idx, test_idx = _eurosat_stratified_split(targets, test_fraction, seed)
+
+    sub_train_idx, robust_val_idx = train_test_split(
+        train_idx,
+        test_size=robust_val_fraction,
+        stratify=targets[train_idx],
+        random_state=seed,
+    )
+
+    # The whole point of this function — fail loudly rather than leak.
+    assert not (set(robust_val_idx) & set(test_idx)), "robust-val split overlaps the test partition"
+    assert not (set(sub_train_idx) & set(robust_val_idx)), "train split overlaps the robust-val split"
+
+    train_loader = DataLoader(
+        Subset(train_full, sub_train_idx),
+        batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=True,
+    )
+    robust_val_loader = DataLoader(
+        Subset(eval_full, robust_val_idx),
+        batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=True,
+    )
+    test_loader = DataLoader(
+        Subset(eval_full, test_idx),
+        batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=True,
+    )
+    return train_loader, robust_val_loader, test_loader
+
+
 def classes_from_loader(loader: DataLoader) -> list[str]:
     """
     Recover the underlying dataset's class list from a DataLoader, unwrapping

@@ -156,6 +156,16 @@ class ClassOrderMismatch(RuntimeError):
     """Raised when a checkpoint's training class order disagrees with the local dataset."""
 
 
+def qualified_model_name(model_name: str, variant: str | None = None) -> str:
+    """
+    File-naming identity of a checkpoint: the base architecture name, plus a
+    defence-variant suffix when one applies (e.g. 'resnet18_at_pgd'). Baseline
+    checkpoints (variant=None) keep their original un-suffixed names, so
+    nothing about the existing phase-1 artefacts moves.
+    """
+    return model_name if not variant else f"{model_name}_{variant}"
+
+
 def class_manifest_path(model_name: str, checkpoint_dir: str | Path) -> Path:
     """Sidecar path for `model_name`'s class manifest."""
     return Path(checkpoint_dir) / f"{model_name}_eurosat.classes.json"
@@ -200,9 +210,12 @@ def load_eurosat_model(
     checkpoint_dir: str | Path,
     device: str = "cpu",
     expected_classes: list[str] | None = None,
+    variant: str | None = None,
 ) -> nn.Module:
     """
-    Load a fine-tuned EuroSAT checkpoint produced by finetune_eurosat.py.
+    Load a fine-tuned EuroSAT checkpoint produced by finetune_eurosat.py, or —
+    when `variant` is given (e.g. 'at_pgd') — an adversarially trained one
+    produced by defences/adversarial_training.py.
 
     Unlike load_cifar10_model, this never downloads a substitute — there is
     no published EuroSAT checkpoint, so a missing file is a hard error.
@@ -212,23 +225,31 @@ def load_eurosat_model(
             to be evaluated against. When given, it's checked against the
             checkpoint's class manifest and a disagreement raises
             `ClassOrderMismatch` rather than producing meaningless metrics.
+        variant: defence-variant suffix selecting a hardened checkpoint
+            ('<model>_<variant>_eurosat.pt'). The architecture is still the
+            base `model_name`; only the weights differ.
     """
     if model_name not in _EUROSAT_TIMM_NAMES:
         raise ValueError(
             f"Unknown model '{model_name}'. Available: {sorted(_EUROSAT_TIMM_NAMES)}"
         )
 
-    ckpt_path = Path(checkpoint_dir) / f"{model_name}_eurosat.pt"
+    qualified = qualified_model_name(model_name, variant)
+    ckpt_path = Path(checkpoint_dir) / f"{qualified}_eurosat.pt"
     if not ckpt_path.exists():
+        produce_cmd = (
+            f"python defences/adversarial_training.py --model {model_name} --variant {variant}"
+            if variant else
+            f"python experiments/phase1_whitebox/finetune_eurosat.py --model {model_name}"
+        )
         raise FileNotFoundError(
-            f"No fine-tuned EuroSAT checkpoint at {ckpt_path}. Run "
-            f"'python experiments/phase1_whitebox/finetune_eurosat.py --model {model_name}' first."
+            f"No fine-tuned EuroSAT checkpoint at {ckpt_path}. Run '{produce_cmd}' first."
         )
 
-    manifest = read_class_manifest(model_name, checkpoint_dir)
+    manifest = read_class_manifest(qualified, checkpoint_dir)
     if manifest is None:
         log.warning(
-            f"No class manifest at {class_manifest_path(model_name, checkpoint_dir)} — this "
+            f"No class manifest at {class_manifest_path(qualified, checkpoint_dir)} — this "
             f"checkpoint predates them, so its class ordering can't be verified against the "
             f"local dataset. Generate one on a machine with a verified full EuroSAT copy: "
             f"python experiments/phase1_whitebox/verify_environment.py --model {model_name} "
@@ -246,7 +267,7 @@ def load_eurosat_model(
         )
 
     log.info(f"Loading local checkpoint: {ckpt_path}")
-    model = build_eurosat_architecture(model_name)
+    model = build_eurosat_architecture(model_name)  # architecture is variant-independent
     state_dict = torch.load(ckpt_path, map_location=device, weights_only=True)
     model.load_state_dict(state_dict)
     model.eval()

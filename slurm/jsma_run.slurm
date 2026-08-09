@@ -40,6 +40,16 @@ ATTACKS="jsma"
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
 MODEL=mobilenet_v2
 
+# EDIT: defence variant to attack ("" = baseline fine-tuned checkpoint).
+# Non-empty values (at_pgd / at_fgsm / at_pgd_s43 ...) load
+# models/checkpoints/${MODEL}_${VARIANT}_eurosat.pt and write results under
+# results/${MODEL}_${VARIANT}/ — checkpoint produced beforehand by
+# `python defences/adversarial_training.py --model $MODEL --variant <v>`.
+# For defended checkpoints, drop N_REPEATS to 10: a declared budget asymmetry
+# (phase-2 plan §4.6) — analyse_significance pairs a 10-repeat run against
+# the baseline's 30 over the shared seed prefix.
+VARIANT=""
+
 # Full-protocol values. theta/gamma already default to these in
 # config.yaml (validated on Colab: 98.84% ASR at 0.560s/img on a real
 # 1000-image subset) — passed explicitly here anyway so this script stays
@@ -110,6 +120,7 @@ spark-submit \
     --config config/config.yaml \
     --attacks "$ATTACKS" \
     --model "$MODEL" \
+    ${VARIANT:+--variant "$VARIANT"} \
     --n_repeats "$N_REPEATS" \
     --subset_size "$SUBSET_SIZE" \
     --batch_size "$BATCH_SIZE" \
@@ -127,7 +138,7 @@ spark-submit \
 #
 # `set -euo pipefail` plus spark-submit above means this is only reached when
 # the run actually succeeded, so a failed job never archives a stale table.
-TABLES_DIR="results/${MODEL}/${ATTACKS}/tables"
+TABLES_DIR="results/${MODEL}${VARIANT:+_$VARIANT}/${ATTACKS}/tables"
 ARCHIVE_DIR="${TABLES_DIR}/runs"
 mkdir -p "$ARCHIVE_DIR"
 TAG="theta${JSMA_THETA}_gamma${JSMA_GAMMA}_rep${N_REPEATS}_job${SLURM_JOB_ID}"
