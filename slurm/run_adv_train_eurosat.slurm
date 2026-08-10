@@ -28,11 +28,17 @@
 
 set -euo pipefail
 
-# Overridable from the submit line, e.g.
-#   sbatch --export=ALL,MODEL=vgg16_bn,VARIANT=at_fgsm slurm/run_adv_train_eurosat.slurm
-MODEL="${MODEL:-resnet18}"              # resnet18 / vgg16_bn / mobilenet_v2
-VARIANT="${VARIANT:-at_pgd}"            # at_pgd / at_fgsm
-SEED="${SEED:-}"                        # leave empty for the reference run (config seed 42);
+# Positional arguments:  sbatch <this script> [MODEL] [VARIANT] [SEED]
+#   e.g. sbatch slurm/run_adv_train_eurosat.slurm vgg16_bn at_fgsm
+#
+# Do NOT pass --export=ALL. Stanage defaults to SBATCH_EXPORT=NONE, and every
+# launcher here relies on that: the job must build its environment from
+# `module load` + `source activate` in a clean shell. Propagating an already-
+# activated conda env instead leaves CONDA_SHLVL/PATH set, `source activate`
+# resolves against base Anaconda, and the job dies on `import torch`.
+MODEL="${1:-resnet18}"                  # resnet18 / vgg16_bn / mobilenet_v2
+VARIANT="${2:-at_pgd}"                  # at_pgd / at_fgsm
+SEED="${3:-}"                           # leave empty for the reference run (config seed 42);
                                         # set 43/44/45 for the ResNet-18 training-variance runs
                                         # (checkpoint slug then becomes ${VARIANT}_s${SEED})
 
@@ -48,6 +54,14 @@ mkdir -p slurm/logs models/checkpoints results/tables
 # node and verify it (see run_finetune_eurosat.slurm for the exact commands).
 
 nvidia-smi --query-gpu=name --format=csv,noheader || true
+
+# Fail loudly on a mis-activated environment rather than 50 lines later on an
+# ImportError, and record which interpreter/GPU produced the checkpoint.
+echo "conda env: ${CONDA_DEFAULT_ENV:-<none>}"
+echo "python:    $(which python)"
+python -c "import torch; print('torch:    ', torch.__version__, '| cuda:', torch.cuda.is_available())"
+
+echo "run:       MODEL=$MODEL VARIANT=$VARIANT SEED=${SEED:-<config default>}"
 
 python defences/adversarial_training.py \
     --model "$MODEL" \
