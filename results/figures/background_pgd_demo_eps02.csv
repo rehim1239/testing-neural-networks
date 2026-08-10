@@ -1,0 +1,3 @@
+example,model,variant,attack,eps,eps_over_255,subset_seed,pool_position,test_pool_index,true_class,clean_pred,clean_conf,adv_pred,adv_conf,linf,linf_over_255,l2
+1,resnet18,baseline,PGD,0.00784,2,191664963,0,3503,Residential,Residential,0.9630061388015747,Industrial,0.9999158382415771,0.007840007543563843,1.99920192360878,0.6979230046272278
+2,resnet18,baseline,PGD,0.00784,2,191664963,1,5380,SeaLake,SeaLake,0.986107587814331,Forest,0.9988939166069031,0.007840007543563843,1.99920192360878,0.6497434377670288

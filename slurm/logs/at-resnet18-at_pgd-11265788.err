@@ -1,0 +1,51 @@
+20:34:12  INFO      ============================================================
+20:34:12  INFO      EuroSAT adversarial training — resnet18_at_pgd
+20:34:12  INFO        inner attack:  {'attack': 'pgd', 'eps': 0.03137, 'eps_step': 0.00784, 'num_steps': 7, 'random_start': True}
+20:34:12  INFO        selection:     PGD-10 @ eps=0.03137 on robust-val
+20:34:12  INFO        device:        cuda
+20:34:12  INFO        epochs:        30
+20:34:12  INFO        batch_size:    64
+20:34:12  INFO        optimizer:     sgd  lr=0.01  momentum=0.9  weight_decay=0.0005
+20:34:12  INFO        seed:          42
+20:34:12  INFO      ============================================================
+20:34:13  INFO        train: 19440   robust-val: 2160   test: 5400
+20:34:13  INFO      Building ImageNet-pretrained 'resnet18' with a 10-way head
+20:34:13  INFO      Loading pretrained weights from Hugging Face hub (timm/resnet18.a1_in1k)
+20:34:14  INFO      HTTP Request: HEAD https://huggingface.co/timm/resnet18.a1_in1k/resolve/main/model.safetensors "HTTP/1.1 302 Found"
+20:34:14  INFO      [timm/resnet18.a1_in1k] Safe alternative available for 'pytorch_model.bin' (as 'model.safetensors'). Loading weights using safetensors.
+20:34:14  INFO      Missing keys (fc.weight, fc.bias) discovered while loading pretrained weights. This is expected if model is being adapted.
+20:34:51  INFO        epoch  1/30  adv_loss=2.3734  adv_acc=12.32%  val_robust=12.78%  lr=0.00997  *best*
+20:35:06  INFO        epoch  2/30  adv_loss=2.1290  adv_acc=24.57%  val_robust=20.32%  lr=0.00989  *best*
+20:35:21  INFO        epoch  3/30  adv_loss=1.9584  adv_acc=29.70%  val_robust=26.99%  lr=0.00976  *best*
+20:35:36  INFO        epoch  4/30  adv_loss=1.8595  adv_acc=30.63%  val_robust=30.32%  lr=0.00957  *best*
+20:35:51  INFO        epoch  5/30  adv_loss=1.7966  adv_acc=32.43%  val_robust=31.44%  lr=0.00933  *best*
+20:36:06  INFO        epoch  6/30  adv_loss=1.7565  adv_acc=32.94%  val_robust=26.85%  lr=0.00905
+20:36:21  INFO        epoch  7/30  adv_loss=1.7180  adv_acc=33.68%  val_robust=30.00%  lr=0.00872
+20:36:36  INFO        epoch  8/30  adv_loss=1.6966  adv_acc=34.52%  val_robust=33.38%  lr=0.00835  *best*
+20:36:52  INFO        epoch  9/30  adv_loss=1.6764  adv_acc=34.65%  val_robust=33.15%  lr=0.00794
+20:37:07  INFO        epoch 10/30  adv_loss=1.6549  adv_acc=35.08%  val_robust=33.10%  lr=0.00750
+20:37:22  INFO        epoch 11/30  adv_loss=1.6406  adv_acc=35.67%  val_robust=34.35%  lr=0.00703  *best*
+20:37:38  INFO        epoch 12/30  adv_loss=1.6247  adv_acc=36.31%  val_robust=34.17%  lr=0.00655
+20:37:53  INFO        epoch 13/30  adv_loss=1.6172  adv_acc=36.18%  val_robust=35.69%  lr=0.00604  *best*
+20:38:08  INFO        epoch 14/30  adv_loss=1.6025  adv_acc=36.66%  val_robust=34.35%  lr=0.00552
+20:38:24  INFO        epoch 15/30  adv_loss=1.5923  adv_acc=36.73%  val_robust=32.18%  lr=0.00500
+20:38:39  INFO        epoch 16/30  adv_loss=1.5881  adv_acc=36.71%  val_robust=35.09%  lr=0.00448
+20:38:54  INFO        epoch 17/30  adv_loss=1.5769  adv_acc=37.53%  val_robust=36.62%  lr=0.00396  *best*
+20:39:10  INFO        epoch 18/30  adv_loss=1.5762  adv_acc=37.45%  val_robust=35.19%  lr=0.00345
+20:39:25  INFO        epoch 19/30  adv_loss=1.5704  adv_acc=37.38%  val_robust=34.95%  lr=0.00297
+20:39:40  INFO        epoch 20/30  adv_loss=1.5626  adv_acc=37.45%  val_robust=35.69%  lr=0.00250
+20:39:55  INFO        epoch 21/30  adv_loss=1.5598  adv_acc=38.03%  val_robust=35.05%  lr=0.00206
+20:40:11  INFO        epoch 22/30  adv_loss=1.5537  adv_acc=37.73%  val_robust=36.85%  lr=0.00165  *best*
+20:40:26  INFO        epoch 23/30  adv_loss=1.5527  adv_acc=38.44%  val_robust=35.79%  lr=0.00128
+20:40:41  INFO        epoch 24/30  adv_loss=1.5533  adv_acc=38.08%  val_robust=36.11%  lr=0.00095
+20:40:56  INFO        epoch 25/30  adv_loss=1.5473  adv_acc=38.11%  val_robust=35.60%  lr=0.00067
+20:41:12  INFO        epoch 26/30  adv_loss=1.5456  adv_acc=38.15%  val_robust=35.79%  lr=0.00043
+20:41:27  INFO        epoch 27/30  adv_loss=1.5479  adv_acc=38.27%  val_robust=34.95%  lr=0.00024
+20:41:42  INFO        epoch 28/30  adv_loss=1.5455  adv_acc=38.00%  val_robust=37.22%  lr=0.00011  *best*
+20:41:57  INFO        epoch 29/30  adv_loss=1.5452  adv_acc=38.17%  val_robust=36.94%  lr=0.00003
+20:42:13  INFO        epoch 30/30  adv_loss=1.5446  adv_acc=38.29%  val_robust=36.85%  lr=0.00000
+20:42:13  INFO      Selected epoch 28 (robust-val PGD-10 accuracy 37.22%)
+20:42:19  INFO      Adversarial training complete in 8.0 min — test clean 55.87%, test PGD-10 robust 35.52%
+20:42:19  INFO      Checkpoint saved -> /users/acs25ra/dissertation/testing-neural-networks/models/checkpoints/resnet18_at_pgd_eurosat.pt
+20:42:19  INFO      Class manifest saved -> /users/acs25ra/dissertation/testing-neural-networks/models/checkpoints/resnet18_at_pgd_eurosat.classes.json
+20:42:19  INFO      Recipe + accuracy record saved -> /users/acs25ra/dissertation/testing-neural-networks/results/tables/finetune_resnet18_at_pgd_eurosat.json
