@@ -28,9 +28,11 @@
 
 set -euo pipefail
 
-MODEL="resnet18"                        # EDIT: resnet18 / vgg16_bn / mobilenet_v2
-VARIANT="at_pgd"                        # EDIT: at_pgd / at_fgsm
-SEED=""                                 # EDIT: leave "" for the reference run (config seed 42);
+# Overridable from the submit line, e.g.
+#   sbatch --export=ALL,MODEL=vgg16_bn,VARIANT=at_fgsm slurm/run_adv_train_eurosat.slurm
+MODEL="${MODEL:-resnet18}"              # resnet18 / vgg16_bn / mobilenet_v2
+VARIANT="${VARIANT:-at_pgd}"            # at_pgd / at_fgsm
+SEED="${SEED:-}"                        # leave empty for the reference run (config seed 42);
                                         # set 43/44/45 for the ResNet-18 training-variance runs
                                         # (checkpoint slug then becomes ${VARIANT}_s${SEED})
 
