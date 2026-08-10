@@ -104,6 +104,56 @@ ATTACK_REGISTRY: dict[str, dict] = {
 }
 
 
+# Display names for the caption — the figure itself is deliberately unlabelled
+# (it sits under a \caption; see plot_adversarial_demo).
+PRETTY_MODEL = {
+    "resnet18":     "ResNet-18",
+    "vgg16_bn":     "VGG-16 (BN)",
+    "mobilenet_v2": "MobileNetV2",
+}
+
+# EuroSAT is derived from Sentinel-2, whose licence requires this acknowledgement
+# wherever the imagery is reproduced. https://sentinels.copernicus.eu/documents
+COPERNICUS_ATTRIBUTION = "Contains modified Copernicus Sentinel data (EuroSAT; Helber et al., 2019)."
+
+
+def build_caption(rows: list[dict], args, display: str, detail: str, pool_size: int) -> str:
+    """
+    LaTeX \\caption for the figure, carrying everything deliberately kept off the
+    figure itself: which network, the attack settings, how the examples were
+    chosen, and the Copernicus attribution.
+    """
+    model = PRETTY_MODEL.get(args.model, args.model)
+    variant = f", adversarially trained ({args.variant})" if args.variant else ""
+    budget = (
+        "with no $\\epsilon$ budget (minimising $L_2$)" if args.attack == "cw"
+        else f"at $\\epsilon = {rows[0]['eps_over_255']}/255$ ($L_\\infty$)"
+    )
+    flips = "; ".join(
+        f"\\textit{{{r['true_class']}}} ({r['clean_conf']:.1%}) $\\rightarrow$ "
+        f"\\textit{{{r['adv_pred']}}} ({r['adv_conf']:.1%})".replace("%", "\\%")
+        for r in rows
+    )
+    max_linf = max(r["linf_over_255"] for r in rows)
+
+    return (
+        f"Adversarial examples against {model}{variant} fine-tuned on EuroSAT, generated with "
+        f"{display} ({detail}) {budget}. "
+        f"Left: the unmodified image and the model's prediction. "
+        f"Centre: the perturbation $\\delta$, amplified $\\times{args.delta_gain:g}$ about mid-grey "
+        f"(a literal $\\delta \\times {args.delta_gain:g} + 0.5$, not per-channel normalised). "
+        f"Right: the perturbed image and the model's new prediction. "
+        f"The change to the image is imperceptible; the change to the prediction is not "
+        f"({flips}). "
+        f"The perturbation never exceeds ${max_linf:.2f}/255$ per pixel. "
+        f"Both examples are drawn from a seeded pool of {pool_size} held-out test images, "
+        f"selected as representative cases that were classified correctly before the attack and "
+        f"incorrectly after it; aggregate success rates over the full protocol are reported in "
+        f"Chapter~\\ref{{ch:results}}. "
+        f"{COPERNICUS_ATTRIBUTION}"
+    )
+
+
 def softmax(logits: np.ndarray) -> np.ndarray:
     """Row-wise softmax over raw model outputs (max-subtracted for stability)."""
     shifted = logits - logits.max(axis=1, keepdims=True)
@@ -138,6 +188,10 @@ def parse_args() -> argparse.Namespace:
                    help="Default: <results_dir>/figures")
     p.add_argument("--out_prefix",  type=str, default=None,
                    help="Output filename stem (default: background_<attack>_demo_eps<NN>)")
+    p.add_argument("--title",       type=str, default=None,
+                   help="Optional title drawn on the figure. Omit for the thesis (the generated "
+                        ".caption.tex carries the context instead); set it for slide decks, where "
+                        "there is no caption to carry it.")
     return p.parse_args()
 
 
@@ -291,6 +345,15 @@ def main() -> int:
     pd.DataFrame(rows).to_csv(csv_path, index=False)
     log.info(f"  Per-example numbers saved -> {csv_path}")
 
+    # The caption carries the model, attack settings, selection provenance and
+    # the Copernicus attribution — none of which are drawn on the figure, since
+    # a suptitle above a \caption duplicates it. Written as a sidecar so it can
+    # be \input directly and never drifts from the numbers in the figure.
+    caption = build_caption(rows, args, spec["display"], spec["detail"](attack_cfg, args), args.pool_size)
+    caption_path = out_dir / f"{prefix}.caption.tex"
+    caption_path.write_text(f"\\caption{{{caption}}}\n", encoding="utf-8")
+    log.info(f"  LaTeX caption saved -> {caption_path}")
+
     plot_adversarial_demo(
         x_clean=x[chosen],
         x_adv=x_adv[chosen],
@@ -305,6 +368,7 @@ def main() -> int:
         attack_detail=spec["detail"](attack_cfg, args),
         save_paths=[out_dir / f"{prefix}.png", out_dir / f"{prefix}.pdf"],
         delta_gain=args.delta_gain,
+        title=args.title,
     )
 
     log.info("Done.")

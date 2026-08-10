@@ -113,6 +113,8 @@ def plot_adversarial_demo(
     attack_detail: str = "",
     save_paths: list[str | Path] | None = None,
     delta_gain: float = 20.0,
+    title: str | None = None,
+    panel_size: float = 1.7,
 ) -> None:
     """
     Explanatory figure for the background chapter: one `Clean | δ ×gain |
@@ -124,33 +126,64 @@ def plot_adversarial_demo(
     that one summarises a run, this one makes the "imperceptible change, flipped
     prediction" point on two or three hand-picked examples.
 
+    Intended to sit under a LaTeX \\caption, so it carries no title by default:
+    the model, dataset, attack settings and Copernicus attribution belong in the
+    caption, and repeating them above the figure reads as duplication in a
+    thesis. `title` is there for slide decks, where nothing else supplies context.
+
     Args:
         x_clean, x_adv: (N, C, H, W) float32 [0,1], already narrowed to the
             examples to display.
         y_true:         (N,) true labels.
         pred_clean/pred_adv: (N,) predicted class indices before/after attack.
         conf_clean/conf_adv: (N,) softmax probability of the predicted class.
-        eps:            ε the attack was run at (for the title/footer); pass 0
-                        for budget-free attacks like C&W.
+        eps:            ε the attack was run at (for the footer); pass 0 for
+                        budget-free attacks like C&W.
         class_names:    label-index → name, from the same list the labels are
                         indexed by (utils.datasets.EUROSAT_CLASSES).
         attack_detail:  extra attack settings for the footer, e.g. "40 steps".
         save_paths:     every path to write; the extension picks the format, so
                         passing [".png", ".pdf"] variants writes both from one
                         render. None shows the figure instead.
-        delta_gain:     amplification applied to the perturbation panel. The
-                        default ×20 is set for ε=2/255, where the raw δ is
-                        invisible; the panel's own label always states the true
-                        unamplified L∞.
+        delta_gain:     amplification applied to the perturbation panel — a
+                        literal `δ * gain + 0.5`, no per-channel normalisation,
+                        which is what lets the header state the exact factor.
+                        At ε=2/255 the panel spans [0.343, 0.657]: mid-tones,
+                        not saturated colour. It nonetheless *looks* vivid,
+                        because a sign-based attack drives every channel to one
+                        of two values, so the panel holds just 8 discrete
+                        colours dithered per-pixel. Lower the gain (or display
+                        |δ| in greyscale) if that reads as overstating the
+                        perturbation; the header text follows the value.
+        title:          optional figure title. Leave None for LaTeX.
+        panel_size:     side length of each image panel, in inches.
 
-    The panels keep their axes on (ticks removed) rather than calling
+    Panels are placed with explicit `add_axes` geometry rather than
+    `subplots` + `tight_layout`, so every cell is exactly square. imshow forces
+    aspect="equal", so a non-square axes box letterboxes the image and leaves
+    dead space *inside* the axes that bbox_inches="tight" cannot reach — it only
+    trims the figure's outer margin.
+
+    The panels also keep their axes on (ticks removed) rather than calling
     axis("off"), so set_title/set_xlabel/set_ylabel actually render — an
     axis("off") axes silently drops all three.
     """
     n = len(x_clean)
     headers = ["Clean", f"Perturbation (δ ×{delta_gain:g})", "Adversarial"]
 
-    fig, axes = plt.subplots(n, 3, figsize=(6.4, 2.55 * n + 0.75), squeeze=False)
+    # ── explicit geometry, in inches ─────────────────────────────────────────
+    P          = panel_size
+    left       = 0.62          # "true: <class>" row label
+    right      = 0.06
+    top        = 0.30 + (0.30 if title else 0.0)   # column headers (+ title)
+    label_strip = 0.30         # per-panel caption under each row
+    col_gap    = 0.09          # without this the three panels read as one strip
+    row_gap    = 0.10
+    bottom     = 0.30          # footer line
+
+    fig_w = left + 3 * P + 2 * col_gap + right
+    fig_h = top + n * (P + label_strip) + (n - 1) * row_gap + bottom
+    fig = plt.figure(figsize=(fig_w, fig_h))
 
     for row in range(n):
         clean = np.clip(x_clean[row].transpose(1, 2, 0), 0, 1)
@@ -160,15 +193,33 @@ def plot_adversarial_demo(
         delta_img = np.clip(delta.transpose(1, 2, 0) * delta_gain + 0.5, 0, 1)
 
         linf = float(np.abs(delta).max())
+        correct_clean = y_true[row] == pred_clean[row]
+        correct_adv   = y_true[row] == pred_adv[row]
 
+        # ✓/✗ carry the correct-vs-wrong distinction independently of colour, so
+        # the figure survives greyscale printing and colour-blind readers; the
+        # red and the bold weight are the third and fourth redundant cues.
         panels = [
-            (clean,     f"{class_names[pred_clean[row]]}  ({conf_clean[row]:.1%})", "black"),
-            (delta_img, f"‖δ‖∞ = {linf * 255:.2f}/255",                             "dimgray"),
-            (adv,       f"→ {class_names[pred_adv[row]]}  ({conf_adv[row]:.1%})",   "firebrick"),
+            (clean,
+             f"{'✓' if correct_clean else '✗'} {class_names[pred_clean[row]]}  ({conf_clean[row]:.1%})",
+             "black" if correct_clean else "firebrick",
+             "normal" if correct_clean else "bold"),
+            (delta_img, f"‖δ‖∞ = {linf * 255:.2f}/255", "dimgray", "normal"),
+            (adv,
+             f"{'✓' if correct_adv else '✗'} {class_names[pred_adv[row]]}  ({conf_adv[row]:.1%})",
+             "black" if correct_adv else "firebrick",
+             "normal" if correct_adv else "bold"),
         ]
 
-        for col, (img, label, colour) in enumerate(panels):
-            ax = axes[row][col]
+        panel_top = fig_h - top - row * (P + label_strip + row_gap)
+
+        for col, (img, label, colour, weight) in enumerate(panels):
+            ax = fig.add_axes((
+                (left + col * (P + col_gap)) / fig_w,
+                (panel_top - P) / fig_h,
+                P / fig_w,
+                P / fig_h,
+            ))
             ax.imshow(img)
             ax.set_xticks([])
             ax.set_yticks([])
@@ -177,33 +228,30 @@ def plot_adversarial_demo(
                 spine.set_linewidth(0.6)
 
             if row == 0:
-                ax.set_title(headers[col], fontsize=9, fontweight="bold", pad=7)
-            ax.set_xlabel(label, fontsize=8.5, color=colour, labelpad=5)
+                ax.set_title(headers[col], fontsize=9, fontweight="bold", pad=6)
+            ax.set_xlabel(label, fontsize=8.5, color=colour, fontweight=weight, labelpad=4)
             if col == 0:
-                ax.set_ylabel(f"true: {class_names[y_true[row]]}", fontsize=8.5)
+                ax.set_ylabel(f"true:\n{class_names[y_true[row]]}", fontsize=8, labelpad=3)
 
-    eps_label = f"ε = {round(eps * 255)}/255 (L∞)" if eps else "no ε budget (L2-minimising)"
-    fig.suptitle(
-        f"{attack_name} at {eps_label}: the perturbation is imperceptible, the prediction is not",
-        fontsize=10.5, y=0.995,
-    )
+    if title:
+        fig.suptitle(title, fontsize=10.5, y=1 - 0.06 / fig_h)
 
-    # Footer states what the eye can't check: the true perturbation size, and
-    # that every example shown was classified correctly before the attack.
-    delta_all = x_adv - x_clean
-    max_linf = float(np.abs(delta_all).max())
-    mean_l2  = float(np.sqrt((delta_all.reshape(n, -1) ** 2).sum(axis=1)).mean())
+    # Footer states the one thing the eye can't check — that these were correct
+    # before the attack. Kept short deliberately: a line wider than the panels
+    # makes bbox_inches="tight" widen the whole figure, which then shrinks the
+    # panels once LaTeX scales it to \textwidth. The per-image ‖δ‖∞ is already
+    # under each perturbation panel and the L2 norms are in the sidecar CSV, so
+    # repeating them here would cost panel size for nothing.
     n_correct_clean = int((y_true == pred_clean).sum())
     n_correct_adv   = int((y_true == pred_adv).sum())
     detail = f"{attack_name} ({attack_detail})" if attack_detail else attack_name
+    eps_label = f"ε = {round(eps * 255)}/255 (L∞)" if eps else "no ε budget (L2-minimising)"
     fig.text(
-        0.5, 0.012,
-        f"{detail}   •   max‖δ‖∞ = {max_linf * 255:.2f}/255   •   mean‖δ‖₂ = {mean_l2:.3f}   •   "
-        f"accuracy on these examples: {n_correct_clean}/{n} → {n_correct_adv}/{n}",
-        ha="center", fontsize=8, color="0.3",
+        0.5, 0.10 / fig_h,
+        f"{detail}, {eps_label}   •   correct before the attack: "
+        f"{n_correct_clean}/{n}   •   after: {n_correct_adv}/{n}",
+        ha="center", fontsize=7.5, color="0.3",
     )
-
-    fig.tight_layout(rect=(0, 0.035, 1, 0.98))
 
     if save_paths:
         for path in save_paths:
