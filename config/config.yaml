@@ -124,11 +124,22 @@ defences:
     # Stratified fraction of the 21,600 training images held out for
     # per-epoch robust-accuracy checkpoint selection.
     robust_val_fraction: 0.1
+    # Training budget: 4/255, not the CIFAR-10-standard 8/255. Calibrated to
+    # this dataset — C&W's mean L-inf on the baseline checkpoints puts EuroSAT's
+    # decision margin at ~2.5/255 (resnet18 0.0097, vgg16_bn 0.0132,
+    # mobilenet_v2 0.0103), so 8/255 is ~3x the natural margin. Training there
+    # collapsed clean accuracy to 52.6% (at_fgsm) / 55.9% (at_pgd) against a
+    # 95.8% baseline, which also halves the ASR denominator and makes
+    # baseline-vs-defended ASR a comparison between different subpopulations.
+    # The 8/255 checkpoints are retained as *_eps8_* for that calibration
+    # argument. Evaluation still sweeps 2-16/255, so robustness is reported
+    # both inside and outside the training budget.
+    #
     # Selection attack: PGD-10 at the training budget, run on the
     # robust-validation split after every epoch; the argmax epoch is kept.
     selection:
-      eps:       0.03137   # 8/255
-      eps_step:  0.00784   # 2/255
+      eps:       0.01569   # 4/255
+      eps_step:  0.00392   # 1/255
       num_steps: 10
     # Inner attacks operate in the same [0,1] pixel space as the evaluation
     # attacks (normalisation lives inside the model wrapper), so the training
@@ -136,13 +147,13 @@ defences:
     variants:
       at_pgd:              # matched defence (Madry et al. 2018)
         attack:       pgd
-        eps:          0.03137   # 8/255
-        eps_step:     0.00784   # 2/255
+        eps:          0.01569   # 4/255
+        eps_step:     0.00392   # 1/255  (eps/4, as at 8/255)
         num_steps:    7
         random_start: true
       at_fgsm:             # diagnostic — expected to catastrophically overfit
         attack:       fgsm
-        eps:          0.03137   # 8/255
+        eps:          0.01569   # 4/255
 
 # ----- Phase 0 pilot ----------------------------------------
 phase0:

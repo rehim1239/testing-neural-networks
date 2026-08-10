@@ -27,16 +27,22 @@ classifier's `preprocessing=` + `clip_values=(0,1)` wrapping, so the training
 budget is exactly the evaluation budget.
 
 Checkpoints and manifests are written under a variant-qualified model name
-(`<model>_<variant>`), so `resnet18 --variant at_pgd` produces
-    models/checkpoints/resnet18_at_pgd_eurosat.pt (+ .classes.json)
-    results/tables/finetune_resnet18_at_pgd_eurosat.json
-and the attack sweep evaluates it via `--variant at_pgd`, writing to
-results/resnet18_at_pgd/<attack>/ without touching the baseline results.
+`<model>_<variant>_eps<N>`, where N is the training budget in /255 units. The
+budget is part of the checkpoint's identity: retraining the same variant at a
+different eps produces a *new* checkpoint rather than replacing the old one,
+so a recalibrated budget never silently invalidates sweeps already run against
+the previous value. With `defences.adversarial_training.variants.at_pgd.eps`
+= 0.01569, `resnet18 --variant at_pgd` produces
+    models/checkpoints/resnet18_at_pgd_eps4_eurosat.pt (+ .classes.json)
+    results/tables/finetune_resnet18_at_pgd_eps4_eurosat.json
+and the attack sweep evaluates it via `--variant at_pgd_eps4`, writing to
+results/resnet18_at_pgd_eps4/<attack>/ without touching the baseline results.
 
 Usage
 -----
     python defences/adversarial_training.py --model resnet18 --variant at_pgd
     python defences/adversarial_training.py --model resnet18 --variant at_pgd --seed 43
+    python defences/adversarial_training.py --model resnet18 --variant at_pgd --overwrite
 """
 
 from __future__ import annotations
@@ -209,6 +215,10 @@ def parse_args() -> argparse.Namespace:
                         "(e.g. at_pgd_s43) so training-variance runs never overwrite the "
                         "reference checkpoint.")
     p.add_argument("--device",     type=str, default=None, help="cuda / cpu / auto")
+    p.add_argument("--overwrite", action="store_true",
+                   help="replace an existing checkpoint of the same name. Without this the "
+                        "run aborts before training rather than destroying a checkpoint that "
+                        "attack sweeps may already have been run against.")
     return p.parse_args()
 
 
@@ -229,10 +239,29 @@ def main() -> None:
     seed = args.seed if args.seed is not None else cfg["seed"]
     set_seed(seed)
 
+    # The training budget is part of the checkpoint's identity — retraining a
+    # variant at a recalibrated eps must produce a new checkpoint, not silently
+    # replace one that sweeps have already been run against. Rendered in /255
+    # units to match how every budget in this project is reported.
+    eps_tag = f"eps{round(float(variant_cfg['eps']) * 255)}"
     # Non-default seeds get their own slug so the 3-seed ResNet variance runs
     # coexist with the reference checkpoint instead of replacing it.
-    variant_slug = args.variant if seed == cfg["seed"] else f"{args.variant}_s{seed}"
+    variant_slug = f"{args.variant}_{eps_tag}"
+    if seed != cfg["seed"]:
+        variant_slug += f"_s{seed}"
     qualified = f"{args.model}_{variant_slug}"
+
+    # Checked before any training happens: failing 8 minutes in would be no
+    # protection at all.
+    ckpt_dir = REPO_ROOT / cfg["paths"]["checkpoint_dir"]
+    ckpt_path = ckpt_dir / f"{qualified}_eurosat.pt"
+    if ckpt_path.exists() and not args.overwrite:
+        raise SystemExit(
+            f"refusing to overwrite {ckpt_path}\n"
+            f"  A checkpoint with this name already exists, and attack sweeps may have\n"
+            f"  been run against it. Pass --overwrite to replace it deliberately, or\n"
+            f"  change the variant's eps in config.yaml to train alongside it."
+        )
 
     ds_cfg = cfg["datasets"]["eurosat"]
     mean, std = tuple(ds_cfg["mean"]), tuple(ds_cfg["std"])
@@ -336,9 +365,9 @@ def main() -> None:
              f"robust {test_robust*100:.2f}%")
 
     # ── save checkpoint + manifests under the variant-qualified name ─────────
-    ckpt_dir = REPO_ROOT / cfg["paths"]["checkpoint_dir"]
+    # ckpt_dir / ckpt_path were resolved before training so the overwrite guard
+    # could run first.
     ckpt_dir.mkdir(parents=True, exist_ok=True)
-    ckpt_path = ckpt_dir / f"{qualified}_eurosat.pt"
     torch.save(backbone.state_dict(), ckpt_path)
     log.info(f"Checkpoint saved -> {ckpt_path}")
 

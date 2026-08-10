@@ -51,7 +51,7 @@ ATTACKS="pgd"
 MODEL=mobilenet_v2
 
 # EDIT: defence variant to attack ("" = baseline fine-tuned checkpoint).
-# Non-empty values (at_pgd / at_fgsm / at_pgd_s43 ...) load
+# Non-empty values (at_pgd_eps4 / at_fgsm_eps4 / at_pgd_eps4_s43 ...) load
 # models/checkpoints/${MODEL}_${VARIANT}_eurosat.pt and write results under
 # results/${MODEL}_${VARIANT}/ — checkpoint produced beforehand by
 # `python defences/adversarial_training.py --model $MODEL --variant <v>`.

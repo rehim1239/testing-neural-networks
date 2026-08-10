@@ -99,6 +99,123 @@ def plot_accuracy_vs_eps(
     plt.close(fig)
 
 
+def plot_adversarial_demo(
+    x_clean: np.ndarray,
+    x_adv: np.ndarray,
+    y_true: np.ndarray,
+    pred_clean: np.ndarray,
+    conf_clean: np.ndarray,
+    pred_adv: np.ndarray,
+    conf_adv: np.ndarray,
+    eps: float,
+    class_names: list[str],
+    attack_name: str = "PGD",
+    attack_detail: str = "",
+    save_paths: list[str | Path] | None = None,
+    delta_gain: float = 20.0,
+) -> None:
+    """
+    Explanatory figure for the background chapter: one `Clean | δ ×gain |
+    Adversarial` row per example, each panel labelled with the model's
+    predicted class and softmax confidence.
+
+    Distinct from plot_adversarial_examples() above, which renders a wide grid
+    of every misclassified image in a sweep subset and carries no confidences —
+    that one summarises a run, this one makes the "imperceptible change, flipped
+    prediction" point on two or three hand-picked examples.
+
+    Args:
+        x_clean, x_adv: (N, C, H, W) float32 [0,1], already narrowed to the
+            examples to display.
+        y_true:         (N,) true labels.
+        pred_clean/pred_adv: (N,) predicted class indices before/after attack.
+        conf_clean/conf_adv: (N,) softmax probability of the predicted class.
+        eps:            ε the attack was run at (for the title/footer); pass 0
+                        for budget-free attacks like C&W.
+        class_names:    label-index → name, from the same list the labels are
+                        indexed by (utils.datasets.EUROSAT_CLASSES).
+        attack_detail:  extra attack settings for the footer, e.g. "40 steps".
+        save_paths:     every path to write; the extension picks the format, so
+                        passing [".png", ".pdf"] variants writes both from one
+                        render. None shows the figure instead.
+        delta_gain:     amplification applied to the perturbation panel. The
+                        default ×20 is set for ε=2/255, where the raw δ is
+                        invisible; the panel's own label always states the true
+                        unamplified L∞.
+
+    The panels keep their axes on (ticks removed) rather than calling
+    axis("off"), so set_title/set_xlabel/set_ylabel actually render — an
+    axis("off") axes silently drops all three.
+    """
+    n = len(x_clean)
+    headers = ["Clean", f"Perturbation (δ ×{delta_gain:g})", "Adversarial"]
+
+    fig, axes = plt.subplots(n, 3, figsize=(6.4, 2.55 * n + 0.75), squeeze=False)
+
+    for row in range(n):
+        clean = np.clip(x_clean[row].transpose(1, 2, 0), 0, 1)
+        adv   = np.clip(x_adv[row].transpose(1, 2, 0), 0, 1)
+        delta = x_adv[row] - x_clean[row]
+        # Amplify around mid-grey so both signs of the perturbation are visible.
+        delta_img = np.clip(delta.transpose(1, 2, 0) * delta_gain + 0.5, 0, 1)
+
+        linf = float(np.abs(delta).max())
+
+        panels = [
+            (clean,     f"{class_names[pred_clean[row]]}  ({conf_clean[row]:.1%})", "black"),
+            (delta_img, f"‖δ‖∞ = {linf * 255:.2f}/255",                             "dimgray"),
+            (adv,       f"→ {class_names[pred_adv[row]]}  ({conf_adv[row]:.1%})",   "firebrick"),
+        ]
+
+        for col, (img, label, colour) in enumerate(panels):
+            ax = axes[row][col]
+            ax.imshow(img)
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for spine in ax.spines.values():
+                spine.set_edgecolor("0.7")
+                spine.set_linewidth(0.6)
+
+            if row == 0:
+                ax.set_title(headers[col], fontsize=9, fontweight="bold", pad=7)
+            ax.set_xlabel(label, fontsize=8.5, color=colour, labelpad=5)
+            if col == 0:
+                ax.set_ylabel(f"true: {class_names[y_true[row]]}", fontsize=8.5)
+
+    eps_label = f"ε = {round(eps * 255)}/255 (L∞)" if eps else "no ε budget (L2-minimising)"
+    fig.suptitle(
+        f"{attack_name} at {eps_label}: the perturbation is imperceptible, the prediction is not",
+        fontsize=10.5, y=0.995,
+    )
+
+    # Footer states what the eye can't check: the true perturbation size, and
+    # that every example shown was classified correctly before the attack.
+    delta_all = x_adv - x_clean
+    max_linf = float(np.abs(delta_all).max())
+    mean_l2  = float(np.sqrt((delta_all.reshape(n, -1) ** 2).sum(axis=1)).mean())
+    n_correct_clean = int((y_true == pred_clean).sum())
+    n_correct_adv   = int((y_true == pred_adv).sum())
+    detail = f"{attack_name} ({attack_detail})" if attack_detail else attack_name
+    fig.text(
+        0.5, 0.012,
+        f"{detail}   •   max‖δ‖∞ = {max_linf * 255:.2f}/255   •   mean‖δ‖₂ = {mean_l2:.3f}   •   "
+        f"accuracy on these examples: {n_correct_clean}/{n} → {n_correct_adv}/{n}",
+        ha="center", fontsize=8, color="0.3",
+    )
+
+    fig.tight_layout(rect=(0, 0.035, 1, 0.98))
+
+    if save_paths:
+        for path in save_paths:
+            path = Path(path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(path, dpi=300, bbox_inches="tight")
+            print(f"  [plot] saved -> {path}")
+    else:
+        plt.show()
+    plt.close(fig)
+
+
 def plot_adversarial_examples(
     x_clean: np.ndarray,
     x_adv: np.ndarray,

@@ -30,7 +30,7 @@
 set -euo pipefail
 
 MODEL="resnet18"                        # EDIT: resnet18 / vgg16_bn / mobilenet_v2
-VARIANT="at_pgd"                        # EDIT: at_pgd / at_fgsm, or "" for the baseline (skips D6)
+VARIANT="at_pgd_eps4"                   # EDIT: at_pgd_eps4 / at_fgsm_eps4, or "" for the baseline (skips D6)
 
 # Match the sweep's effective C&W settings (SLURM overrides, not config.yaml).
 CW_MAX_ITER=60
