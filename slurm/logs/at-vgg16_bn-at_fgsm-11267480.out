@@ -1,0 +1,5 @@
+NVIDIA A100-SXM4-80GB
+conda env: adv-robustness
+python:    /users/acs25ra/.conda/envs/adv-robustness/bin/python
+torch:     2.6.0+cu124 | cuda: True
+run:       MODEL=vgg16_bn VARIANT=at_fgsm SEED=<config default>
