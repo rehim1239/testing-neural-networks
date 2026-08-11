@@ -40,25 +40,36 @@ GPUS_PER_NODE=1
 
 ATTACKS="ifgsm"
 
-# Overridable per submission without editing this file:
-#     sbatch --export=ALL,MODEL=resnet18,VARIANT=at_pgd_eps4,N_REPEATS=10 <this script>
-# The values below are the fallbacks used when the variable is not exported.
+# Overridable per submission without editing this file, as positional args:
+#     sbatch <this script> <MODEL> [VARIANT] [N_REPEATS]
+#     sbatch <this script> resnet18 at_pgd_eps4        # defended, n=30
+#     sbatch <this script> resnet18 at_pgd_eps4 10     # defended, n=10
+#     sbatch <this script> resnet18 ""          10     # baseline,  n=10
+#
+# Args are used because Stanage disables environment propagation to jobs
+# (SBATCH_EXPORT=NONE), so `MODEL=x sbatch ...` and `--export=ALL,MODEL=x`
+# both silently fall through to the defaults below — the job runs, but
+# against the wrong checkpoint. Positional args are passed by SLURM
+# regardless of export policy.
+#
+# Resolution order: positional arg, then environment, then the default below.
+# Bare `sbatch <this script>` therefore behaves exactly as it always has.
 #
 # EDIT: which fine-tuned backbone to attack — must already have a checkpoint
 # at models/checkpoints/<MODEL>_eurosat.pt (produced by
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL="${MODEL:-mobilenet_v2}"
+MODEL="${1:-${MODEL:-mobilenet_v2}}"
 
 # EDIT: defence variant to attack ("" = baseline fine-tuned checkpoint).
 # Non-empty values (at_pgd_eps4 / at_fgsm_eps4 / at_pgd_eps4_s43 ...) load
 # models/checkpoints/${MODEL}_${VARIANT}_eurosat.pt and write results under
 # results/${MODEL}_${VARIANT}/ — checkpoint produced beforehand by
 # `python defences/adversarial_training.py --model $MODEL --variant <v>`.
-VARIANT="${VARIANT:-}"
+VARIANT="${2:-${VARIANT:-}}"
 
-N_REPEATS="${N_REPEATS:-30}"
+N_REPEATS="${3:-${N_REPEATS:-30}}"
 SUBSET_SIZE=1000
 BATCH_SIZE=128
 
