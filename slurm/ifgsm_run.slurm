@@ -40,21 +40,25 @@ GPUS_PER_NODE=1
 
 ATTACKS="ifgsm"
 
+# Overridable per submission without editing this file:
+#     sbatch --export=ALL,MODEL=resnet18,VARIANT=at_pgd_eps4,N_REPEATS=10 <this script>
+# The values below are the fallbacks used when the variable is not exported.
+#
 # EDIT: which fine-tuned backbone to attack — must already have a checkpoint
 # at models/checkpoints/<MODEL>_eurosat.pt (produced by
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=mobilenet_v2
+MODEL="${MODEL:-mobilenet_v2}"
 
 # EDIT: defence variant to attack ("" = baseline fine-tuned checkpoint).
 # Non-empty values (at_pgd_eps4 / at_fgsm_eps4 / at_pgd_eps4_s43 ...) load
 # models/checkpoints/${MODEL}_${VARIANT}_eurosat.pt and write results under
 # results/${MODEL}_${VARIANT}/ — checkpoint produced beforehand by
 # `python defences/adversarial_training.py --model $MODEL --variant <v>`.
-VARIANT=""
+VARIANT="${VARIANT:-}"
 
-N_REPEATS=30
+N_REPEATS="${N_REPEATS:-30}"
 SUBSET_SIZE=1000
 BATCH_SIZE=128
 
@@ -104,6 +108,21 @@ export PHASE1_GPU_COUNT="$GPUS_PER_NODE"
 export PHASE1_GPU_LOCK_DIR="$SPARK_WORK_ROOT/gpu-locks"
 rm -rf "$PHASE1_GPU_LOCK_DIR"
 mkdir -p "$PHASE1_GPU_LOCK_DIR"
+
+# ── Record what this submission actually resolved to ─────────────────────────
+# The identity variables are env-overridable, so the script text no longer
+# proves what ran. Echo the resolved values into the job log: this is the only
+# on-disk record tying a SLURM job ID to the checkpoint it attacked.
+echo "=== ${SLURM_JOB_ID}  $(date -Is) ==="
+echo "  host       : $(hostname)"
+echo "  gpu        : $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | paste -sd'; ' || echo 'n/a')"
+echo "  attacks    : ${ATTACKS}"
+echo "  model      : ${MODEL}"
+echo "  variant    : ${VARIANT:-<baseline>}"
+echo "  checkpoint : models/checkpoints/${MODEL}${VARIANT:+_$VARIANT}_eurosat.pt"
+echo "  n_repeats  : ${N_REPEATS}   subset_size: ${SUBSET_SIZE}   batch_size: ${BATCH_SIZE}"
+echo "  results    : results/${MODEL}${VARIANT:+_$VARIANT}/${ATTACKS}/"
+echo "======================================================================"
 
 # ── Submit the driver ─────────────────────────────────────────────────────────
 spark-submit \

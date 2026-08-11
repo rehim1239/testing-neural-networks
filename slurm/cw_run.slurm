@@ -51,12 +51,16 @@ GPUS_PER_NODE=2
 # directory the archive step at the bottom copies out of.
 ATTACKS="cw"
 
+# Overridable per submission without editing this file:
+#     sbatch --export=ALL,MODEL=resnet18,VARIANT=at_pgd_eps4,N_REPEATS=10 <this script>
+# The values below are the fallbacks used when the variable is not exported.
+#
 # EDIT: which fine-tuned backbone to attack — must already have a checkpoint
 # at models/checkpoints/<MODEL>_eurosat.pt (produced by
 # `python experiments/phase1_whitebox/finetune_eurosat.py --model <MODEL>`
 # run once beforehand — this job does NOT fine-tune, it only attacks).
 # Valid values: resnet18 | vgg16_bn | mobilenet_v2
-MODEL=mobilenet_v2
+MODEL="${MODEL:-mobilenet_v2}"
 
 # EDIT: defence variant to attack ("" = baseline fine-tuned checkpoint).
 # Non-empty values (at_pgd_eps4 / at_fgsm_eps4 / at_pgd_eps4_s43 ...) load
@@ -67,7 +71,7 @@ MODEL=mobilenet_v2
 # (phase-2 plan §4.6) — C&W's per-subset spread is tight enough that 10
 # subsets already give a usable CI, and analyse_significance pairs a
 # 10-repeat run against the baseline's 30 over the shared seed prefix.
-VARIANT=""
+VARIANT="${VARIANT:-}"
 
 # EDIT: protocol size for this run. Defaults below match the Colab smoke
 # test (n_repeats=1, subset_size=1000, batch_size=128, cw_max_iter=10,
@@ -75,7 +79,7 @@ VARIANT=""
 # comparable to your Colab s/img numbers. Once you've confirmed the speedup,
 # bump N_REPEATS=30 and the cw_* values back to the config.yaml defaults
 # (9 / 100) for the real full-protocol run.
-N_REPEATS=30
+N_REPEATS="${N_REPEATS:-30}"
 SUBSET_SIZE=1000
 BATCH_SIZE=128
 CW_MAX_ITER=60
@@ -133,6 +137,21 @@ export PHASE1_GPU_COUNT="$GPUS_PER_NODE"
 export PHASE1_GPU_LOCK_DIR="$SPARK_WORK_ROOT/gpu-locks"
 rm -rf "$PHASE1_GPU_LOCK_DIR"   # clear tickets from any previous run
 mkdir -p "$PHASE1_GPU_LOCK_DIR"
+
+# ── Record what this submission actually resolved to ─────────────────────────
+# The identity variables are env-overridable, so the script text no longer
+# proves what ran. Echo the resolved values into the job log: this is the only
+# on-disk record tying a SLURM job ID to the checkpoint it attacked.
+echo "=== ${SLURM_JOB_ID}  $(date -Is) ==="
+echo "  host       : $(hostname)"
+echo "  gpu        : $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | paste -sd'; ' || echo 'n/a')"
+echo "  attacks    : ${ATTACKS}"
+echo "  model      : ${MODEL}"
+echo "  variant    : ${VARIANT:-<baseline>}"
+echo "  checkpoint : models/checkpoints/${MODEL}${VARIANT:+_$VARIANT}_eurosat.pt"
+echo "  n_repeats  : ${N_REPEATS}   subset_size: ${SUBSET_SIZE}   batch_size: ${BATCH_SIZE}"
+echo "  results    : results/${MODEL}${VARIANT:+_$VARIANT}/${ATTACKS}/"
+echo "======================================================================"
 
 # ── Submit the driver: one Spark task per (attack, ε, subset) cell, up to
 #    GPUS_PER_NODE running concurrently ─────────────────────────────────────
