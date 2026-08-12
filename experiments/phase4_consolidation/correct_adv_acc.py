@@ -79,6 +79,12 @@ def correct_cell(raw_path: Path, write: bool) -> dict:
     corrected = raw["clean_acc"] * (1 - raw["asr"])
     shift_pp = (raw["adv_acc"] - corrected) * 100
 
+    # A cell carrying adv_acc_source has already been through this. The
+    # arithmetic is idempotent — it is recomputed from clean_acc and asr, which
+    # this script never touches — but the archive copy below is not, and a
+    # second pass would overwrite the pristine original with the corrected file.
+    already_corrected = "adv_acc_source" in raw.columns
+
     result = {
         "cell": raw_path.parts[-4],
         "attack": raw_path.parts[-3],
@@ -86,11 +92,15 @@ def correct_cell(raw_path: Path, write: bool) -> dict:
         "mean_shift_pp": shift_pp.mean(),
         "max_shift_pp": shift_pp.max(),
         "distortion_suspect": raw["attack"].iloc[0] in UNBOUNDED,
+        "already_corrected": already_corrected,
     }
-    if not write:
+    if not write or already_corrected:
         return result
 
-    shutil.copy(raw_path, raw_path.with_name("raw_uncorrected_labelbug.csv"))
+    # Never clobber an existing archive: it is the only copy of the pre-fix data.
+    archive = raw_path.with_name("raw_uncorrected_labelbug.csv")
+    if not archive.exists():
+        shutil.copy(raw_path, archive)
     raw["adv_acc"] = corrected
     raw["adv_acc_source"] = "derived: clean_acc*(1-asr), true-label correction"
     raw.to_csv(raw_path, index=False)
@@ -100,7 +110,9 @@ def correct_cell(raw_path: Path, write: bool) -> dict:
     summary_path = raw_path.with_name("summary.csv")
     if summary_path.exists():
         summary = pd.read_csv(summary_path)
-        shutil.copy(summary_path, summary_path.with_name("summary_uncorrected_labelbug.csv"))
+        summary_archive = summary_path.with_name("summary_uncorrected_labelbug.csv")
+        if not summary_archive.exists():
+            shutil.copy(summary_path, summary_archive)
         for idx, row in summary.iterrows():
             group = raw[raw["eps_over_255"] == row["eps_over_255"]]["adv_acc"]
             stats = summarise_repeats(group.to_numpy())
@@ -130,8 +142,16 @@ def main() -> int:
     df["defended"] = df["cell"].str.contains("_at_")
 
     pd.set_option("display.width", 200)
-    print(f"\n{'DRY RUN — nothing written' if not args.write else 'WRITTEN'}   {len(df)} cells\n")
-    print("adv_acc overstatement removed (pp):")
+    done = int(df["already_corrected"].sum())
+    print(f"\n{'DRY RUN — nothing written' if not args.write else 'WRITTEN'}   {len(df)} cells")
+    if done:
+        print(
+            f"  {done} already carry adv_acc_source and were left untouched — the correction "
+            f"is idempotent, but re-archiving would overwrite the pre-fix originals.\n"
+            f"  Their shift below is reported as ~0, which is the point: it is the check that "
+            f"the correction held."
+        )
+    print("\nadv_acc overstatement removed (pp):")
     print(df.groupby("defended")["mean_shift_pp"].describe()[["count", "mean", "min", "max"]].round(2).to_string())
     print("\nper cell:")
     print(

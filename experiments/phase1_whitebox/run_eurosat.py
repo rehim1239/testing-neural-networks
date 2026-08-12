@@ -64,9 +64,15 @@ logging.basicConfig(
 log = logging.getLogger("phase1_eurosat")
 
 # Metrics aggregated over the 30 repeats into mean / std / 95% CI.
+# The "_success" perturbation columns are restricted to successfully-attacked,
+# originally-correct images (utils.metrics.success_mask) — those are the ones to
+# quote for the minimum-norm attacks, C&W and JSMA. The unrestricted columns are
+# kept because that is what the Phase 1 tables were built on.
 METRIC_COLS = [
     "clean_acc", "adv_acc", "asr",
     "mean_linf", "max_linf", "mean_l2", "max_l2",
+    "mean_linf_success", "max_linf_success", "mean_l2_success", "max_l2_success",
+    "n_success",
     "throughput_img_s",
 ]
 

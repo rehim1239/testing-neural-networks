@@ -87,9 +87,12 @@ logging.basicConfig(
 )
 log = logging.getLogger("phase1_eurosat_spark")
 
+# See run_eurosat.py for what the "_success" columns restrict to and why.
 METRIC_COLS = [
     "clean_acc", "adv_acc", "asr",
     "mean_linf", "max_linf", "mean_l2", "max_l2",
+    "mean_linf_success", "max_linf_success", "mean_l2_success", "max_l2_success",
+    "n_success",
     "throughput_img_s",
 ]
 

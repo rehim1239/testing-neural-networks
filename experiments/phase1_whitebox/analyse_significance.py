@@ -43,6 +43,14 @@ it is negligible, quote mean_diff and its CI instead. The mean_l2 rows that do
 carry an interpretable effect size are the ones in the `minimal` family, where
 C&W's and JSMA's perturbation sizes genuinely vary from subset to subset.
 
+For that `minimal` family, pass --metric mean_l2_success rather than mean_l2.
+Plain mean_l2 averages over the whole batch, including images the attack never
+had to move — a minimum-norm attack leaves an already-misclassified image
+essentially untouched, and on a defended model that is ~30% of the batch pulling
+the mean toward zero (measured dilution: 2.5x). mean_l2_success restricts to
+successfully-attacked, originally-correct images (utils.metrics.success_mask),
+which is the population Carlini & Wagner report over.
+
 Usage
 -----
     python experiments/phase1_whitebox/analyse_significance.py
@@ -401,7 +409,17 @@ def main() -> None:
 
     missing = [k for k, df in configs.items() if args.metric not in df.columns]
     if missing:
-        raise SystemExit(f"metric {args.metric!r} missing from {missing} — check the column name.")
+        hint = ""
+        if args.metric.endswith("_success"):
+            hint = (
+                "\nThe success-restricted columns are written only by sweeps run after "
+                "utils.metrics gained them — re-run those cells, or fall back to the "
+                "unrestricted column while noting that it is diluted by images the "
+                "attack never had to move."
+            )
+        raise SystemExit(
+            f"metric {args.metric!r} missing from {missing} — check the column name.{hint}"
+        )
 
     pairwise, omnibus = build_comparisons(configs, args.metric)
 

@@ -29,8 +29,25 @@
 
 set -euo pipefail
 
-MODEL="resnet18"                        # EDIT: resnet18 / vgg16_bn / mobilenet_v2
-VARIANT="at_pgd_eps4"                   # EDIT: at_pgd_eps4 / at_fgsm_eps4, or "" for the baseline (skips D6)
+# Overridable per submission without editing this file, as positional args:
+#     sbatch <this script> <MODEL> [VARIANT]
+#     sbatch <this script> resnet18 at_pgd_eps4     # defended
+#     sbatch <this script> resnet18 ""              # baseline (skips D6)
+#
+# Args are used because Stanage disables environment propagation to jobs
+# (SBATCH_EXPORT=NONE), so `MODEL=x sbatch ...` and `--export=ALL,MODEL=x`
+# both silently fall through to the defaults below — the job runs, but
+# against the wrong checkpoint. Positional args are passed by SLURM
+# regardless of export policy.
+#
+# Resolution order: positional arg, then environment, then the default below.
+# Bare `sbatch <this script>` therefore behaves exactly as it always has.
+# Note the ${2-...} form, without a colon: unlike ${2:-...} it substitutes the
+# default only when the argument is *unset*, not when it is empty. VARIANT="" is
+# a meaningful value here (the baseline), so `sbatch <this script> resnet18 ""`
+# has to reach the baseline rather than falling through to the default below.
+MODEL="${1-${MODEL-resnet18}}"          # resnet18 / vgg16_bn / mobilenet_v2
+VARIANT="${2-${VARIANT-at_pgd_eps4}}"   # at_pgd_eps4 / at_fgsm_eps4, or "" for the baseline (skips D6)
 
 # Match the sweep's effective C&W settings (SLURM overrides, not config.yaml).
 CW_MAX_ITER=60
@@ -43,7 +60,15 @@ source activate adv-robustness          # EDIT: match the conda env name you cre
 cd "$SLURM_SUBMIT_DIR"
 mkdir -p slurm/logs results
 
-nvidia-smi --query-gpu=name --format=csv,noheader || true
+# ── Record what this submission actually resolved to ─────────────────────────
+echo "=== ${SLURM_JOB_ID}  $(date -Is) ==="
+echo "  host       : $(hostname)"
+echo "  gpu        : $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | paste -sd'; ' || echo 'n/a')"
+echo "  model      : ${MODEL}"
+echo "  variant    : ${VARIANT:-<baseline>}"
+echo "  checkpoint : models/checkpoints/${MODEL}${VARIANT:+_$VARIANT}_eurosat.pt"
+echo "  cw         : max_iter=${CW_MAX_ITER}  binary_search_steps=${CW_BINARY_SEARCH_STEPS}"
+echo "======================================================================"
 
 python defences/masking_diagnostics.py \
     --model "$MODEL" \

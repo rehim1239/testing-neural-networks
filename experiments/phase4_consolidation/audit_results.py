@@ -430,8 +430,7 @@ def audit_sweeps(rep: Report, manifests: dict[str, dict]) -> None:
 
         # D5 — ASR must be consistent with the accuracies it was derived from.
         # ASR counts flips among originally-correct samples, so
-        # clean_acc * (1 - asr) is a lower bound on adv_acc; the slack is
-        # samples the perturbation accidentally rescued.
+        # clean_acc * (1 - asr) is a lower bound on adv_acc.
         lower = df.clean_acc * (1 - df.asr)
         violated = df[df.adv_acc < lower - 1e-6]
         if len(violated):
@@ -440,16 +439,27 @@ def audit_sweeps(rep: Report, manifests: dict[str, dict]) -> None:
                            f"from the same predictions")
         else:
             rep.ok("D5")
-            # The slack is bounded above by the clean error rate: only a sample
-            # already wrong on clean input can be "rescued". Exceeding that bound
-            # is arithmetically impossible and would mean the two metrics came
-            # from different prediction arrays.
+            # Slack above that bound means images the attack "rescued" — wrong on
+            # clean input, right after being perturbed. Against a true-label
+            # attack that cannot happen: maximising loss w.r.t. the true class
+            # can only push further from it, so adv_acc should equal the bound.
+            # Slack here is the signature of the ART predicted-label fallback
+            # (attacks/white_box/*.py must pass y to generate); it is bounded by
+            # the clean error rate, which is why it hid on the 95-98%-accurate
+            # baselines and only showed up at 2-12 pp on the defended checkpoints.
             rescue = df.adv_acc - lower
             impossible = df[rescue > (1 - df.clean_acc) + 1e-6]
             if len(impossible):
                 rep.fail("D5", f"{cell}: {len(impossible)} rows where adv_acc exceeds "
                                f"clean_acc*(1-asr) by more than the clean error rate — "
                                f"impossible, asr and adv_acc disagree")
+            elif float(rescue.max()) > 1e-6:
+                rep.warn("D5", f"{cell}: adv_acc sits up to {100 * float(rescue.max()):.2f} pp "
+                               f"above clean_acc*(1-asr) — images misclassified on clean input "
+                               f"came back correct under attack. That is the ART "
+                               f"predicted-label fallback: this cell was measured before "
+                               f"generate() was passed true labels. Re-run it, or correct it "
+                               f"with experiments/phase4_consolidation/correct_adv_acc.py")
             else:
                 rep.ok("D5")
 
@@ -462,6 +472,36 @@ def audit_sweeps(rep: Report, manifests: dict[str, dict]) -> None:
                                f"(max overshoot {float((over.max_linf - over.eps_over_255 / 255).max()):.2e})")
             else:
                 rep.ok("D6")
+
+        # D6b — the minimum-norm attacks must report a success-restricted
+        # perturbation. Averaged over the whole batch, mean_l2 is diluted by
+        # images the attack never had to move (already misclassified, so the
+        # objective is satisfied at zero perturbation) — on a defended model
+        # that is ~30% of the batch, and it understates the distortion by ~2.5x.
+        if attack in FIXED_ATTACKS:
+            if "mean_l2_success" not in df:
+                rep.warn("D6b", f"{cell}: no mean_l2_success column — measured before the "
+                                f"restricted metric existed. Quoting mean_l2 for a "
+                                f"minimum-norm attack understates the distortion; re-run "
+                                f"this cell before citing perturbation sizes")
+            else:
+                # n_success must equal the flips ASR was computed from.
+                implied = (df.clean_acc * df.asr * df.n_samples).round()
+                off = df[(df.n_success - implied).abs() > 1.0]
+                if len(off):
+                    rep.fail("D6b", f"{cell}: {len(off)} rows where n_success disagrees with "
+                                    f"clean_acc*asr*n_samples — the restricted mean is over a "
+                                    f"different population than asr")
+                else:
+                    rep.ok("D6b")
+                # The restricted mean is taken over a subset of the same norms, so
+                # it cannot exceed the batch maximum.
+                bad = df[df.mean_l2_success > df.max_l2 + 1e-6]
+                if len(bad):
+                    rep.fail("D6b", f"{cell}: {len(bad)} rows where mean_l2_success exceeds "
+                                    f"max_l2 — the two were computed from different arrays")
+                else:
+                    rep.ok("D6b")
 
         # D7 — more budget cannot make the model more robust.
         if attack in LINF_ATTACKS:
@@ -488,10 +528,12 @@ def audit_sweeps(rep: Report, manifests: dict[str, dict]) -> None:
         summ = pd.read_csv(RESULTS / model / attack / "tables" / "summary.csv")
         for _, srow in summ.iterrows():
             grp = df[df.eps_over_255 == srow.eps_over_255]
-            for metric in ("clean_acc", "adv_acc", "asr", "mean_l2"):
+            for metric in ("clean_acc", "adv_acc", "asr", "mean_l2", "mean_l2_success"):
                 col = f"{metric}_mean"
-                if col not in srow or grp.empty:
+                if col not in srow or metric not in grp or grp.empty:
                     continue
+                if pd.isna(srow[col]) and grp[metric].isna().any():
+                    continue  # a subset with no successful attack; nan is faithful
                 if abs(float(srow[col]) - float(grp[metric].mean())) > 1e-6:
                     rep.fail("D8", f"{cell} eps={srow.eps_over_255}: summary {col}="
                                    f"{srow[col]:.6f} but raw.csv mean is "
