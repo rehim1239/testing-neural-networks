@@ -1,0 +1,39 @@
+family,scope,metric,configurations,k,n,friedman_chi2,df,p,kendalls_W
+budget,FGSM,adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,90.0,3,2.190570119285308e-19,1.0
+budget,I-FGSM,adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,85.8908450704226,3,1.670799520315807e-18,0.9543427230046956
+budget,PGD,adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,89.4161073825504,3,2.923916458942188e-19,0.9935123042505599
+attack,eps=2/255,adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+attack,eps=4/255,adv_acc,"FGSM, I-FGSM, PGD",3,30,59.51260504201679,2,1.193993639511826e-13,0.9918767507002798
+attack,eps=8/255,adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+attack,eps=16/255,adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+minimal,unbounded vs eps=2/255,adv_acc,"C&W, JSMA, FGSM @ eps=2/255, I-FGSM @ eps=2/255, PGD @ eps=2/255",5,30,87.12,4,5.383659080674276e-18,0.7260000000000001
+budget[at_fgsm_eps4],FGSM[at_fgsm_eps4],adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,90.0,3,2.190570119285308e-19,1.0
+budget[at_fgsm_eps4],I-FGSM[at_fgsm_eps4],adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,90.0,3,2.190570119285308e-19,1.0
+budget[at_fgsm_eps4],PGD[at_fgsm_eps4],adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,90.0,3,2.190570119285308e-19,1.0
+attack[at_fgsm_eps4],eps=2/255[at_fgsm_eps4],adv_acc,"FGSM, I-FGSM, PGD",3,30,44.89075630252099,2,1.7868830312805525e-10,0.7481792717086831
+attack[at_fgsm_eps4],eps=4/255[at_fgsm_eps4],adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+attack[at_fgsm_eps4],eps=8/255[at_fgsm_eps4],adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+attack[at_fgsm_eps4],eps=16/255[at_fgsm_eps4],adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+minimal[at_fgsm_eps4],unbounded vs eps=2/255[at_fgsm_eps4],adv_acc,"C&W, JSMA, FGSM @ eps=2/255, I-FGSM @ eps=2/255, PGD @ eps=2/255",5,10,38.3316582914573,4,9.571990176453004e-08,0.9582914572864325
+budget[at_pgd_eps4],FGSM[at_pgd_eps4],adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,90.0,3,2.190570119285308e-19,1.0
+budget[at_pgd_eps4],I-FGSM[at_pgd_eps4],adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,90.0,3,2.190570119285308e-19,1.0
+budget[at_pgd_eps4],PGD[at_pgd_eps4],adv_acc,"2/255, 4/255, 8/255, 16/255",4,30,90.0,3,2.190570119285308e-19,1.0
+attack[at_pgd_eps4],eps=2/255[at_pgd_eps4],adv_acc,"FGSM, I-FGSM, PGD",3,30,31.196261682242987,2,1.6819684599128875e-07,0.5199376947040498
+attack[at_pgd_eps4],eps=4/255[at_pgd_eps4],adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+attack[at_pgd_eps4],eps=8/255[at_pgd_eps4],adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+attack[at_pgd_eps4],eps=16/255[at_pgd_eps4],adv_acc,"FGSM, I-FGSM, PGD",3,30,60.0,2,9.357622968840163e-14,1.0
+minimal[at_pgd_eps4],unbounded vs eps=2/255[at_pgd_eps4],adv_acc,"C&W, JSMA, FGSM @ eps=2/255, I-FGSM @ eps=2/255, PGD @ eps=2/255",5,10,36.326530612244895,4,2.4789263075659846e-07,0.9081632653061223
+defence,C&W,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,10,20.0,2,4.539992976248486e-05,1.0
+defence,FGSM @ eps=2/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,FGSM @ eps=4/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,FGSM @ eps=8/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,FGSM @ eps=16/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,I-FGSM @ eps=2/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,I-FGSM @ eps=4/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,I-FGSM @ eps=8/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,I-FGSM @ eps=16/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,54.599999999999966,2,1.3923891935885205e-12,0.9099999999999995
+defence,JSMA,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,10,15.800000000000011,2,0.0003707435404590862,0.7900000000000006
+defence,PGD @ eps=2/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,PGD @ eps=4/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,PGD @ eps=8/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,60.0,2,9.357622968840163e-14,1.0
+defence,PGD @ eps=16/255,adv_acc,"baseline, at_fgsm_eps4, at_pgd_eps4",3,30,54.599999999999966,2,1.3923891935885205e-12,0.9099999999999995

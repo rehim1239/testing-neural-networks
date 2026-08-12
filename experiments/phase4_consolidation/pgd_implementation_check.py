@@ -42,8 +42,11 @@ surface (a masking-adjacent finding, worth its own paragraph); if they diverge
 on both, it is a plain implementation discrepancy and the sweep numbers need
 regenerating.
 
-Usage (on the cluster, where ART and the checkpoints live):
+Usage (on the cluster, where ART and the checkpoints live). Ask for a GPU —
+on a login-node CPU the 40-step leg takes ~13 minutes per checkpoint, and PGD
+on a login node is antisocial anyway:
 
+    srun --partition=gpu --qos=gpu --gres=gpu:1 --mem=32G --time=00:30:00 --pty bash
     python experiments/phase4_consolidation/pgd_implementation_check.py \
         --model resnet18 --variant at_pgd_eps4
 
@@ -75,7 +78,8 @@ from attacks.white_box.fgsm import build_art_classifier  # noqa: E402
 from attacks.white_box.pgd import PGDAttack  # noqa: E402
 from defences.adversarial_training import NormalizedModel, pgd_perturb  # noqa: E402
 from models.model_loader import load_eurosat_model, qualified_model_name  # noqa: E402
-from utils.datasets import get_eurosat_loaders  # noqa: E402
+from utils.datasets import get_eurosat_loaders, loader_to_numpy  # noqa: E402
+from utils.repeated_sampling import make_repeated_subsets  # noqa: E402
 
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
@@ -95,18 +99,23 @@ def load_checkpoint(model_name: str, variant: str, device: str):
     return model.eval().to(device), qualified_model_name(model_name, variant or None)
 
 
-def take_images(n: int):
-    """First `n` test-partition images, in [0,1] pixel space."""
+def take_images(subset_size: int, subset_idx: int):
+    """
+    Subset `subset_idx` of the canonical repeated-sampling sequence — the very
+    subset the attack sweep measured, so the numbers here sit on the sweep's
+    scale and can be read against results/<cell>/pgd/tables/raw.csv directly.
+
+    Taking the first N images off the loader instead would grade on a class-
+    ordered prefix (EuroSAT is an ImageFolder, so it comes out sorted by class)
+    and produce a clean accuracy nothing else in the study can be compared to.
+    """
     _, test_loader = get_eurosat_loaders(batch_size=128, download=False)
-    xs, ys = [], []
-    taken = 0
-    for x, y in test_loader:
-        xs.append(x)
-        ys.append(y)
-        taken += x.shape[0]
-        if taken >= n:
-            break
-    return torch.cat(xs)[:n], torch.cat(ys)[:n]
+    x, y = loader_to_numpy(test_loader)
+    subsets = make_repeated_subsets(
+        x, y, subset_size=subset_size, n_repeats=subset_idx + 1, master_seed=42,
+    )
+    s = subsets[subset_idx]
+    return torch.from_numpy(s["x"]), torch.from_numpy(s["y"]), int(s["seed"])
 
 
 def main() -> int:
@@ -114,13 +123,15 @@ def main() -> int:
     ap.add_argument("--model", required=True, choices=["resnet18", "vgg16_bn", "mobilenet_v2"])
     ap.add_argument("--variant", default="", help="'' for the baseline, else at_pgd_eps4 / at_fgsm_eps4")
     ap.add_argument("--n-images", type=int, default=1000)
+    ap.add_argument("--subset-idx", type=int, default=0,
+                    help="which of the canonical 30 subsets to grade on")
     ap.add_argument("--tol", type=float, default=1.0, help="pp gap tolerated at matched step counts")
     ap.add_argument("--out", default="results/tables/pgd_implementation_check.json")
     args = ap.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, tag = load_checkpoint(args.model, args.variant, device)
-    X, Y = take_images(args.n_images)
+    X, Y, subset_seed = take_images(args.n_images, args.subset_idx)
 
     wrapped = NormalizedModel(model, MEAN, STD).to(device).eval()
     with torch.no_grad():
@@ -130,11 +141,37 @@ def main() -> int:
         model, MEAN, STD, (3, 64, 64), 10, device="gpu" if device == "cuda" else "cpu",
     )
 
-    print(f"\n{tag}   n={len(X)}   device={device}   eps=4/255   eps_step=1/255")
-    print(f"clean accuracy: {clean * 100:.2f}%\n")
+    print(f"\n{tag}   n={len(X)}   subset {args.subset_idx} (seed {subset_seed})   "
+          f"device={device}   eps=4/255   eps_step=1/255")
+    print(f"clean accuracy: {clean * 100:.2f}%")
+
+    # Cross-check against what the sweep recorded for this exact subset. If the
+    # two disagree, this script is grading a different population than the sweep
+    # did and every gap below is meaningless — so say so before printing any.
+    sweep_raw = Path(f"results/{tag}/pgd/tables/raw.csv")
+    if sweep_raw.exists():
+        import csv
+
+        with sweep_raw.open() as fh:
+            match = [r for r in csv.DictReader(fh) if int(r["subset_seed"]) == subset_seed]
+        if match:
+            expected = float(match[0]["clean_acc"])
+            delta = abs(expected - clean) * 100
+            status = "OK" if delta < 0.5 else "MISMATCH"
+            print(f"sweep recorded {expected * 100:.2f}% on this subset  ->  {status} ({delta:.2f} pp)")
+            if delta >= 0.5:
+                print(
+                    "\nThis script is not grading the population the sweep graded. "
+                    "Fix that before reading anything below."
+                )
+                return 1
+    print()
     print(f"{'steps':>6}  {'hand-written':>13}  {'ART':>8}  {'gap_pp':>7}")
 
-    record = {"checkpoint": tag, "n_images": len(X), "clean_acc": clean, "by_steps": {}}
+    record = {
+        "checkpoint": tag, "n_images": len(X), "subset_idx": args.subset_idx,
+        "subset_seed": subset_seed, "clean_acc": clean, "by_steps": {},
+    }
     worst = 0.0
     for steps in STEP_COUNTS:
         x_adv = pgd_perturb(
