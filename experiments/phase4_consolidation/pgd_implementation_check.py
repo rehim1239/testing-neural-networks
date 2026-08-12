@@ -71,32 +71,28 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))
 
 from attacks.white_box.fgsm import build_art_classifier  # noqa: E402
 from attacks.white_box.pgd import PGDAttack  # noqa: E402
 from defences.adversarial_training import NormalizedModel, pgd_perturb  # noqa: E402
 from models.model_loader import load_eurosat_model, qualified_model_name  # noqa: E402
-from utils.datasets import get_eurosat_loaders, loader_to_numpy  # noqa: E402
+from utils.datasets import classes_from_loader, get_eurosat_loaders, loader_to_numpy  # noqa: E402
 from utils.repeated_sampling import make_repeated_subsets  # noqa: E402
 
-MEAN = (0.485, 0.456, 0.406)
-STD = (0.229, 0.224, 0.225)
 EPS = 0.01569        # 4/255, the training budget of every eps4 checkpoint
 EPS_STEP = 0.00392   # 1/255, identical in both configurations
 STEP_COUNTS = (10, 40)
 
-
-def load_checkpoint(model_name: str, variant: str, device: str):
-    """
-    Load exactly the way the attack sweep does, class-manifest check included —
-    a comparison against a differently-loaded model would prove nothing.
-    """
-    model = load_eurosat_model(
-        model_name, "models/checkpoints", device=device, variant=variant or None,
-    )
-    return model.eval().to(device), qualified_model_name(model_name, variant or None)
+# Everything else — normalisation constants, split fraction, master seed, data
+# and checkpoint directories — is read from config/config.yaml rather than
+# restated here. EuroSAT's normalisation is dataset-specific
+# (mean 0.3444/0.3803/0.4078), not ImageNet's, and hardcoding the wrong pair
+# costs ~21 pp of clean accuracy while still "working".
+CONFIG = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())
 
 
 def take_images(subset_size: int, subset_idx: int):
@@ -105,17 +101,39 @@ def take_images(subset_size: int, subset_idx: int):
     subset the attack sweep measured, so the numbers here sit on the sweep's
     scale and can be read against results/<cell>/pgd/tables/raw.csv directly.
 
-    Taking the first N images off the loader instead would grade on a class-
-    ordered prefix (EuroSAT is an ImageFolder, so it comes out sorted by class)
-    and produce a clean accuracy nothing else in the study can be compared to.
+    The loader arguments mirror run_eurosat.py exactly: a different
+    test_fraction or seed yields a different stratified partition, and the
+    subset seeds would then index into a different pool of images.
     """
-    _, test_loader = get_eurosat_loaders(batch_size=128, download=False)
+    ft_cfg = CONFIG["finetune"]["eurosat"]
+    _, test_loader = get_eurosat_loaders(
+        data_dir=str(REPO_ROOT / CONFIG["paths"]["data_dir"]),
+        batch_size=128,
+        test_fraction=ft_cfg["test_fraction"],
+        seed=CONFIG["seed"],
+    )
     x, y = loader_to_numpy(test_loader)
     subsets = make_repeated_subsets(
-        x, y, subset_size=subset_size, n_repeats=subset_idx + 1, master_seed=42,
+        x, y, subset_size=subset_size, n_repeats=subset_idx + 1,
+        master_seed=CONFIG["seed"],
     )
     s = subsets[subset_idx]
-    return torch.from_numpy(s["x"]), torch.from_numpy(s["y"]), int(s["seed"])
+    return (
+        torch.from_numpy(s["x"]), torch.from_numpy(s["y"]),
+        int(s["seed"]), classes_from_loader(test_loader),
+    )
+
+
+def load_checkpoint(model_name: str, variant: str, device: str, expected_classes):
+    """
+    Load exactly the way the attack sweep does, class-manifest check included —
+    a comparison against a differently-loaded model would prove nothing.
+    """
+    model = load_eurosat_model(
+        model_name, REPO_ROOT / CONFIG["paths"]["checkpoint_dir"], device=device,
+        expected_classes=expected_classes, variant=variant or None,
+    )
+    return model.eval().to(device), qualified_model_name(model_name, variant or None)
 
 
 def main() -> int:
@@ -130,15 +148,20 @@ def main() -> int:
     args = ap.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model, tag = load_checkpoint(args.model, args.variant, device)
-    X, Y, subset_seed = take_images(args.n_images, args.subset_idx)
+    ds_cfg = CONFIG["datasets"]["eurosat"]
+    mean, std = tuple(ds_cfg["mean"]), tuple(ds_cfg["std"])
 
-    wrapped = NormalizedModel(model, MEAN, STD).to(device).eval()
+    X, Y, subset_seed, dataset_classes = take_images(args.n_images, args.subset_idx)
+    model, tag = load_checkpoint(args.model, args.variant, device, dataset_classes)
+
+    wrapped = NormalizedModel(model, mean, std).to(device).eval()
     with torch.no_grad():
         clean = (wrapped(X.to(device)).argmax(1) == Y.to(device)).float().mean().item()
 
     art_clf = build_art_classifier(
-        model, MEAN, STD, (3, 64, 64), 10, device="gpu" if device == "cuda" else "cpu",
+        model, mean, std,
+        (3, ds_cfg["image_size"], ds_cfg["image_size"]), ds_cfg["num_classes"],
+        device="gpu" if device == "cuda" else "cpu",
     )
 
     print(f"\n{tag}   n={len(X)}   subset {args.subset_idx} (seed {subset_seed})   "
