@@ -164,6 +164,49 @@ def main() -> int:
     ).float().mean().item()
     print(f"     hand-written (random start): {own_acc * 100:.2f}%")
 
+    # ── 5. which label is the loss maximised against? ────────────────────────
+    # attacks/white_box/*.py all call generate(x=x) with no y, so ART falls back
+    # to y = estimator.predict(x) — the model's PREDICTED label. That is the
+    # standard anti-label-leaking convention and it is harmless at 98% clean
+    # accuracy. On a defended model at 70% it is not: for the ~30% of images
+    # the model already gets wrong, ART maximises loss away from the *wrong*
+    # class, which can push them back onto the true one and count as "robust".
+    # pgd_perturb maximises against the true label throughout.
+    print("\n5. true labels vs ART's predicted-label fallback (10 steps)")
+    y_onehot = np.eye(ds_cfg["num_classes"])[Y.numpy()]
+    adv_true = PGDAttack(
+        art_clf, eps=EPS, max_iter=10, eps_step=EPS_STEP, batch_size=64,
+    )._attack.generate(x=X.numpy(), y=y_onehot)
+    model.eval()
+
+    pred_clean = np.argmax(art_clf.predict(X.numpy()), axis=1)
+    correct_mask = pred_clean == Y.numpy()
+    acc_true = (np.argmax(art_clf.predict(adv_true), axis=1) == Y.numpy()).mean()
+    acc_fallback = (np.argmax(art_clf.predict(art_adv), axis=1) == Y.numpy()).mean()
+
+    print(f"     ART, y omitted (predicted-label fallback): {acc_fallback * 100:.2f}%")
+    print(f"     ART, y = true labels                     : {acc_true * 100:.2f}%")
+    print(f"     hand-written (always true labels)        : {own_acc * 100:.2f}%")
+    print(f"     gap closed by passing true labels        : "
+          f"{(acc_fallback - acc_true) * 100:+.2f} pp")
+
+    # Restricted to images the model already classified correctly, predicted and
+    # true labels coincide, so the two must agree there. If they do, the whole
+    # effect lives in the originally-misclassified images — which also means the
+    # sweep's ASR (defined over correctly-classified images only) is unaffected
+    # while its adv_acc is.
+    print(f"\n     on the {correct_mask.sum()} originally-CORRECT images "
+          f"({correct_mask.mean() * 100:.1f}%):")
+    for name, adv in (("y omitted", art_adv), ("y = true", adv_true)):
+        acc = (np.argmax(art_clf.predict(adv[correct_mask]), axis=1) == Y.numpy()[correct_mask]).mean()
+        print(f"       ART {name:11}: {acc * 100:.2f}%")
+    wrong = ~correct_mask
+    if wrong.sum():
+        print(f"     on the {wrong.sum()} originally-MISCLASSIFIED images:")
+        for name, adv in (("y omitted", art_adv), ("y = true", adv_true)):
+            acc = (np.argmax(art_clf.predict(adv[wrong]), axis=1) == Y.numpy()[wrong]).mean()
+            print(f"       ART {name:11}: {acc * 100:.2f}%  <- 'robust' images the attack never aimed at")
+
     return 0
 
 
