@@ -1,0 +1,23 @@
+{
+  "resnet18_at_pgd_eps4": {
+    "checkpoint": "resnet18_at_pgd_eps4",
+    "n_images": 1000,
+    "subset_idx": 0,
+    "subset_seed": 191664963,
+    "clean_acc": 0.6949999928474426,
+    "by_steps": {
+      "10": {
+        "handwritten_adv_acc": 0.4699999988079071,
+        "art_adv_acc": 0.569,
+        "gap_pp": 9.900000119209285,
+        "art_linf_realised": 0.01569002866744995
+      },
+      "40": {
+        "handwritten_adv_acc": 0.45399999618530273,
+        "art_adv_acc": 0.548,
+        "gap_pp": 9.40000038146973,
+        "art_linf_realised": 0.01569002866744995
+      }
+    }
+  }
+}
