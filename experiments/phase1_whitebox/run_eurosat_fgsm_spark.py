@@ -325,7 +325,7 @@ def _run_one_cell(
         )
 
     t0 = time.perf_counter()
-    x_adv = attack.generate(x_sub)
+    x_adv = attack.generate(x_sub, y_sub)
     elapsed = time.perf_counter() - t0
     y_pred_adv = attack.predict(classifier, x_adv)
 

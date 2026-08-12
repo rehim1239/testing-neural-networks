@@ -6,6 +6,7 @@ import numpy as np
 
 from art.attacks.evasion import SaliencyMapMethod
 from art.estimators.classification import PyTorchClassifier
+from art.utils import random_targets
 
 
 class JSMAAttack:
@@ -51,19 +52,30 @@ class JSMAAttack:
             verbose=False,
         )
 
-    def generate(self, x: np.ndarray) -> np.ndarray:
+    def generate(self, x: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
         """
         Generate adversarial examples.
 
         Args:
             x: float32 (N, C, H, W) in [0, 1].
+            y: (N,) true labels. Unlike the untargeted attacks, these are not
+               handed to ART as-is — this attack is internally targeted, so
+               they are used to draw a random target class that differs from
+               the *true* label.
 
         Returns:
             x_adv: float32 (N, C, H, W) in [0, 1], clipped to valid range.
         """
-        # y=None -> ART picks a random incorrect target class per image,
-        # the untargeted-equivalent behaviour (see class docstring).
-        return self._attack.generate(x=x)
+        # Left to itself ART draws the random target from
+        # `estimator.predict(x)`, i.e. a class differing from the model's
+        # PREDICTION. On an already-misclassified image the true class is then
+        # a legal target, so the attack can drive the image onto the correct
+        # label and it scores as robust. Drawing from the true label instead
+        # keeps the target wrong by construction, which is what the
+        # untargeted-equivalent framing in the class docstring assumes.
+        if y is None:
+            return self._attack.generate(x=x)
+        return self._attack.generate(x=x, y=random_targets(y, self._attack.estimator.nb_classes))
 
     def predict(self, classifier: PyTorchClassifier, x: np.ndarray) -> np.ndarray:
         """

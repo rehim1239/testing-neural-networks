@@ -60,17 +60,20 @@ class FGSMAttack:
             batch_size=batch_size,
         )
 
-    def generate(self, x: np.ndarray) -> np.ndarray:
+    def generate(self, x: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
         """
         Generate adversarial examples.
 
         Args:
             x: float32 (N, C, H, W) in [0, 1].
+            y: (N,) true labels — see PGDAttack.generate for why omitting them
+               silently inflates adv_acc on any model whose clean accuracy is
+               well below 100%.
 
         Returns:
             x_adv: float32 (N, C, H, W) in [0, 1], clipped to valid range.
         """
-        return self._attack.generate(x=x)
+        return self._attack.generate(x=x, y=y)
 
     def predict(self, classifier: PyTorchClassifier, x: np.ndarray) -> np.ndarray:
         """

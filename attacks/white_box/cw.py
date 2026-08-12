@@ -49,17 +49,23 @@ class CWL2Attack:
             verbose=False,
         )
 
-    def generate(self, x: np.ndarray) -> np.ndarray:
+    def generate(self, x: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
         """
         Generate adversarial examples.
 
         Args:
             x: float32 (N, C, H, W) in [0, 1].
+            y: (N,) true labels. This attack is untargeted, so y is the class to
+               move *away* from — see PGDAttack.generate for what omitting it
+               costs. Note the side effect on mean_l2: with true labels an
+               already-misclassified image is already a success, so C&W returns
+               it near-unperturbed and contributes ~0 to the mean. Quote
+               mean_l2 over successfully-attacked, originally-correct images.
 
         Returns:
             x_adv: float32 (N, C, H, W) in [0, 1], clipped to valid range.
         """
-        return self._attack.generate(x=x)
+        return self._attack.generate(x=x, y=y)
 
     def predict(self, classifier: PyTorchClassifier, x: np.ndarray) -> np.ndarray:
         """

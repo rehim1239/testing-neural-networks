@@ -198,7 +198,7 @@ def run_sweep(
             y_pred_clean_sub = clean_preds[subset_idx]
 
             t_start = time.perf_counter()
-            x_adv = attack.generate(x_sub)
+            x_adv = attack.generate(x_sub, y_sub)
             elapsed = time.perf_counter() - t_start
             eps_elapsed += elapsed
 

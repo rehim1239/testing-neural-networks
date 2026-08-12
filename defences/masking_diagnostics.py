@@ -84,7 +84,7 @@ D5_MIN_ASR = 0.95        # unbounded C&W must still succeed at least this often
 
 def run_and_summarise(attack, classifier, x, y, y_pred_clean) -> dict:
     t0 = time.perf_counter()
-    x_adv = attack.generate(x)
+    x_adv = attack.generate(x, y)
     elapsed = time.perf_counter() - t0
     y_pred_adv = attack.predict(classifier, x_adv)
     row = summarise_attack(

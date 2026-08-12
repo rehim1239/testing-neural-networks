@@ -39,17 +39,26 @@ class PGDAttack:
             batch_size=batch_size,
         )
 
-    def generate(self, x: np.ndarray) -> np.ndarray:
+    def generate(self, x: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
         """
         Generate adversarial examples.
 
         Args:
             x: float32 (N, C, H, W) in [0, 1].
+            y: (N,) true labels. Pass them. Omitting them makes ART fall back to
+               `y = estimator.predict(x)` — its anti-label-leaking default —
+               which maximises loss away from the model's *prediction* rather
+               than the true class. On an image the model already gets wrong
+               that pushes it away from the wrong class, often landing on the
+               true one, and the image is then scored as robust. Measured on
+               resnet18_at_pgd_eps4: 36.9% of already-misclassified images were
+               "recovered" this way, inflating adv_acc by 12.9 pp. Harmless at
+               98% clean accuracy, badly misleading at 70%.
 
         Returns:
             x_adv: float32 (N, C, H, W) in [0, 1], clipped to valid range.
         """
-        return self._attack.generate(x=x)
+        return self._attack.generate(x=x, y=y)
 
     def predict(self, classifier: PyTorchClassifier, x: np.ndarray) -> np.ndarray:
         """
