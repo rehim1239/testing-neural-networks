@@ -1,0 +1,2 @@
+eps,eps_over_255,clean_acc,adv_acc,asr,mean_linf,max_linf,mean_l2,max_l2,n_samples,elapsed_sec,throughput_img_s,attack,subset_idx,subset_seed,executor_device
+0.00784,2,0.801,0.643,0.30337078651685395,0.007840007543563843,0.007840007543563843,0.7941803932189941,0.856255292892456,1000,4.03,248.0,PGD,9,202244314,cuda:0

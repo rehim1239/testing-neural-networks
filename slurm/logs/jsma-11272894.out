@@ -1,0 +1,33 @@
+=== 11272894  2026-08-12T00:27:08+01:00 ===
+  host       : gpu01.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : vgg16_bn
+  variant    : at_fgsm_eps4
+  checkpoint : models/checkpoints/vgg16_bn_at_fgsm_eps4_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/vgg16_bn_at_fgsm_eps4/jsma/
+======================================================================
+00:27:14  INFO      ============================================================
+00:27:14  INFO      Phase 1 White-box (Spark) — jsma × vgg16_bn [at_fgsm_eps4] × EuroSAT
+00:27:14  INFO        eval pool:     full held-out test split
+00:27:14  INFO        n_repeats:     10
+00:27:14  INFO        subset_size:   1000
+00:27:14  INFO        batch_size:    128
+00:27:14  INFO        seed:          42
+00:27:14  INFO      ============================================================
+00:27:14  INFO      Built 10 (attack, ε, subset) tasks
+08:25:17  INFO      All 10 tasks completed in 28682.0s wall-clock
+08:25:18  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/jsma/tables/raw.csv
+08:25:18  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/jsma/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/jsma/figures/accuracy_vs_eps.png
+08:25:18  INFO      
+============================================================
+08:25:18  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+08:25:18  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.8245   0.2145 0.7689 0.3500
+08:25:18  INFO      ============================================================
+08:25:18  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+08:25:18  INFO      Closing down clientserver connection
+Archived tables -> results/vgg16_bn_at_fgsm_eps4/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep10_job11272894.csv

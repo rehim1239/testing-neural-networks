@@ -1,0 +1,36 @@
+=== 11272884  2026-08-12T00:17:58+01:00 ===
+  host       : gpu01.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : ifgsm
+  model      : mobilenet_v2
+  variant    : at_fgsm_eps4
+  checkpoint : models/checkpoints/mobilenet_v2_at_fgsm_eps4_eurosat.pt
+  n_repeats  : 30   subset_size: 1000   batch_size: 128
+  results    : results/mobilenet_v2_at_fgsm_eps4/ifgsm/
+======================================================================
+00:18:04  INFO      ============================================================
+00:18:04  INFO      Phase 1 White-box (Spark) — ifgsm × mobilenet_v2 [at_fgsm_eps4] × EuroSAT
+00:18:04  INFO        eval pool:     full held-out test split
+00:18:04  INFO        n_repeats:     30
+00:18:04  INFO        subset_size:   1000
+00:18:04  INFO        batch_size:    128
+00:18:04  INFO        seed:          42
+00:18:04  INFO      ============================================================
+00:18:04  INFO      Built 120 (attack, ε, subset) tasks
+00:27:03  INFO      All 120 tasks completed in 538.5s wall-clock
+00:27:04  INFO      Raw per-subset results (120 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/ifgsm/tables/raw.csv
+00:27:04  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/ifgsm/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/ifgsm/figures/accuracy_vs_eps.png
+00:27:04  INFO      
+============================================================
+00:27:04  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+00:27:04  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR    img/s
+I-FGSM           2     0.7599   0.7236 0.1340 561.5667
+I-FGSM           4     0.7599   0.6272 0.2908 562.3433
+I-FGSM           8     0.7599   0.3991 0.5951 562.0400
+I-FGSM          16     0.7599   0.1768 0.8641 563.5667
+00:27:04  INFO      ============================================================
+00:27:04  INFO      Phase 1 EuroSAT (ifgsm, Spark) complete.
+00:27:04  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2_at_fgsm_eps4/ifgsm/tables/runs/{raw,summary}_rep30_job11272884.csv

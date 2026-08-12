@@ -1,0 +1,36 @@
+=== 11272868  2026-08-11T21:38:39+01:00 ===
+  host       : gpu05.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : fgsm
+  model      : resnet18
+  variant    : at_pgd_eps4
+  checkpoint : models/checkpoints/resnet18_at_pgd_eps4_eurosat.pt
+  n_repeats  : 30   subset_size: 1000   batch_size: 128
+  results    : results/resnet18_at_pgd_eps4/fgsm/
+======================================================================
+21:38:45  INFO      ============================================================
+21:38:45  INFO      Phase 1 White-box (Spark) — fgsm × resnet18 [at_pgd_eps4] × EuroSAT
+21:38:45  INFO        eval pool:     full held-out test split
+21:38:45  INFO        n_repeats:     30
+21:38:45  INFO        subset_size:   1000
+21:38:45  INFO        batch_size:    128
+21:38:45  INFO        seed:          42
+21:38:45  INFO      ============================================================
+21:38:45  INFO      Built 120 (attack, ε, subset) tasks
+21:44:25  INFO      All 120 tasks completed in 339.3s wall-clock
+21:44:26  INFO      Raw per-subset results (120 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/fgsm/tables/raw.csv
+21:44:26  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/fgsm/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/fgsm/figures/accuracy_vs_eps.png
+21:44:26  INFO      
+============================================================
+21:44:26  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+21:44:26  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR     img/s
+  FGSM           2     0.7054   0.6846 0.1204 4309.6700
+  FGSM           4     0.7054   0.6201 0.2381 4376.9867
+  FGSM           8     0.7054   0.4951 0.4426 4460.1533
+  FGSM          16     0.7054   0.3281 0.6662 4431.1133
+21:44:26  INFO      ============================================================
+21:44:26  INFO      Phase 1 EuroSAT (fgsm, Spark) complete.
+21:44:26  INFO      Closing down clientserver connection
+Archived tables -> results/resnet18_at_pgd_eps4/fgsm/tables/runs/{raw,summary}_rep30_job11272868.csv

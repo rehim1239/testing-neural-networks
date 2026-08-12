@@ -1,0 +1,36 @@
+=== 11272879  2026-08-11T23:43:10+01:00 ===
+  host       : gpu01.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : pgd
+  model      : vgg16_bn
+  variant    : at_fgsm_eps4
+  checkpoint : models/checkpoints/vgg16_bn_at_fgsm_eps4_eurosat.pt
+  n_repeats  : 30   subset_size: 1000   batch_size: 128
+  results    : results/vgg16_bn_at_fgsm_eps4/pgd/
+======================================================================
+23:43:15  INFO      ============================================================
+23:43:15  INFO      Phase 1 White-box (Spark) — pgd × vgg16_bn [at_fgsm_eps4] × EuroSAT
+23:43:15  INFO        eval pool:     full held-out test split
+23:43:15  INFO        n_repeats:     30
+23:43:15  INFO        subset_size:   1000
+23:43:15  INFO        batch_size:    128
+23:43:15  INFO        seed:          42
+23:43:15  INFO      ============================================================
+23:43:15  INFO      Built 120 (attack, ε, subset) tasks
+00:17:34  INFO      All 120 tasks completed in 2057.6s wall-clock
+00:17:35  INFO      Raw per-subset results (120 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/pgd/tables/raw.csv
+00:17:35  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/pgd/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/pgd/figures/accuracy_vs_eps.png
+00:17:35  INFO      
+============================================================
+00:17:35  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+00:17:35  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR   img/s
+   PGD           2     0.8291   0.7658 0.1478 77.7800
+   PGD           4     0.8291   0.6247 0.3396 77.8300
+   PGD           8     0.8291   0.3048 0.7134 77.7367
+   PGD          16     0.8291   0.0949 0.9379 77.7800
+00:17:35  INFO      ============================================================
+00:17:35  INFO      Phase 1 EuroSAT (pgd, Spark) complete.
+00:17:35  INFO      Closing down clientserver connection
+Archived tables -> results/vgg16_bn_at_fgsm_eps4/pgd/tables/runs/{raw,summary}_rep30_job11272879.csv

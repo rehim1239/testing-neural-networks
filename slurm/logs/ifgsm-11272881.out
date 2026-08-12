@@ -1,0 +1,36 @@
+=== 11272881  2026-08-11T23:59:18+01:00 ===
+  host       : gpu15.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : ifgsm
+  model      : mobilenet_v2
+  variant    : at_pgd_eps4
+  checkpoint : models/checkpoints/mobilenet_v2_at_pgd_eps4_eurosat.pt
+  n_repeats  : 30   subset_size: 1000   batch_size: 128
+  results    : results/mobilenet_v2_at_pgd_eps4/ifgsm/
+======================================================================
+23:59:24  INFO      ============================================================
+23:59:24  INFO      Phase 1 White-box (Spark) — ifgsm × mobilenet_v2 [at_pgd_eps4] × EuroSAT
+23:59:24  INFO        eval pool:     full held-out test split
+23:59:24  INFO        n_repeats:     30
+23:59:24  INFO        subset_size:   1000
+23:59:24  INFO        batch_size:    128
+23:59:24  INFO        seed:          42
+23:59:24  INFO      ============================================================
+23:59:24  INFO      Built 120 (attack, ε, subset) tasks
+00:08:25  INFO      All 120 tasks completed in 540.4s wall-clock
+00:08:26  INFO      Raw per-subset results (120 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_pgd_eps4/ifgsm/tables/raw.csv
+00:08:26  INFO      Aggregated summary (mean ± 95% CI over 30 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_pgd_eps4/ifgsm/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_pgd_eps4/ifgsm/figures/accuracy_vs_eps.png
+00:08:26  INFO      
+============================================================
+00:08:26  INFO      SUMMARY (mean ± 95% CI over 30 repeats)
+00:08:26  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR    img/s
+I-FGSM           2     0.7583   0.7314 0.1170 542.8400
+I-FGSM           4     0.7583   0.6498 0.2668 538.8267
+I-FGSM           8     0.7583   0.4072 0.6017 539.3867
+I-FGSM          16     0.7583   0.1595 0.9048 537.9133
+00:08:26  INFO      ============================================================
+00:08:26  INFO      Phase 1 EuroSAT (ifgsm, Spark) complete.
+00:08:26  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2_at_pgd_eps4/ifgsm/tables/runs/{raw,summary}_rep30_job11272881.csv

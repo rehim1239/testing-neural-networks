@@ -1,0 +1,33 @@
+=== 11272896  2026-08-12T00:28:07+01:00 ===
+  host       : gpu15.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : mobilenet_v2
+  variant    : at_pgd_eps4
+  checkpoint : models/checkpoints/mobilenet_v2_at_pgd_eps4_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/mobilenet_v2_at_pgd_eps4/jsma/
+======================================================================
+00:28:13  INFO      ============================================================
+00:28:13  INFO      Phase 1 White-box (Spark) — jsma × mobilenet_v2 [at_pgd_eps4] × EuroSAT
+00:28:13  INFO        eval pool:     full held-out test split
+00:28:13  INFO        n_repeats:     10
+00:28:13  INFO        subset_size:   1000
+00:28:13  INFO        batch_size:    128
+00:28:13  INFO        seed:          42
+00:28:13  INFO      ============================================================
+00:28:13  INFO      Built 10 (attack, ε, subset) tasks
+04:19:02  INFO      All 10 tasks completed in 13848.0s wall-clock
+04:19:03  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_pgd_eps4/jsma/tables/raw.csv
+04:19:03  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_pgd_eps4/jsma/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_pgd_eps4/jsma/figures/accuracy_vs_eps.png
+04:19:03  INFO      
+============================================================
+04:19:03  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+04:19:03  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.7528   0.2898 0.6572 0.7500
+04:19:03  INFO      ============================================================
+04:19:03  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+04:19:03  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2_at_pgd_eps4/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep10_job11272896.csv
