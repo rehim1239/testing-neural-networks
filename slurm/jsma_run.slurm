@@ -34,10 +34,11 @@ GPUS_PER_NODE=1
 ATTACKS="jsma"
 
 # Overridable per submission without editing this file, as positional args:
-#     sbatch <this script> <MODEL> [VARIANT] [N_REPEATS]
+#     sbatch <this script> <MODEL> [VARIANT] [N_REPEATS] [REPEAT_OFFSET]
 #     sbatch <this script> resnet18 at_pgd_eps4        # defended, n=30
 #     sbatch <this script> resnet18 at_pgd_eps4 10     # defended, n=10
 #     sbatch <this script> resnet18 ""          10     # baseline,  n=10
+#     sbatch <this script> resnet18 ""          20 10  # baseline, subsets 10-29
 #
 # Args are used because Stanage disables environment propagation to jobs
 # (SBATCH_EXPORT=NONE), so `MODEL=x sbatch ...` and `--export=ALL,MODEL=x`
@@ -70,10 +71,21 @@ VARIANT="${2:-${VARIANT:-}}"
 # 1000-image subset) — passed explicitly here anyway so this script stays
 # correct even if the config default ever changes.
 N_REPEATS="${3:-${N_REPEATS:-30}}"
-SUBSET_SIZE=1000
-BATCH_SIZE=128
-JSMA_THETA=0.1
-JSMA_GAMMA=0.1
+
+# Subsets [OFFSET, OFFSET+N_REPEATS) of the canonical sequence. Seeds are
+# prefix-stable, so this extends an existing n=10 table to n=30 without
+# recomputing 0-9. Non-zero offsets write raw_repeatsNN-MM.csv, not raw.csv.
+REPEAT_OFFSET="${4:-${REPEAT_OFFSET:-0}}"
+
+# Positional, NOT environment variables — Stanage defaults to
+# SBATCH_EXPORT=NONE, so `RESULTS_DIR=x sbatch ...` silently does nothing.
+# Don't work around that with --export=ALL; it breaks conda activation below.
+SUBSET_SIZE="${5:-${SUBSET_SIZE:-1000}}"
+RESULTS_DIR="${6:-${RESULTS_DIR:-}}"
+
+BATCH_SIZE="${BATCH_SIZE:-128}"
+JSMA_THETA="${JSMA_THETA:-0.1}"
+JSMA_GAMMA="${JSMA_GAMMA:-0.1}"
 
 # ── Environment ───────────────────────────────────────────────────────────────
 # GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the
@@ -152,6 +164,8 @@ spark-submit \
     --model "$MODEL" \
     ${VARIANT:+--variant "$VARIANT"} \
     --n_repeats "$N_REPEATS" \
+    --repeat_offset "$REPEAT_OFFSET" \
+    ${RESULTS_DIR:+--results_dir "$RESULTS_DIR"} \
     --subset_size "$SUBSET_SIZE" \
     --batch_size "$BATCH_SIZE" \
     --jsma_theta "$JSMA_THETA" \

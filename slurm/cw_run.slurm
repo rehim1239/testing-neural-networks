@@ -34,7 +34,9 @@
 #SBATCH --gres=gpu:a100:2               # must match GPUS_PER_NODE below
 #SBATCH --cpus-per-task=16              # 8 cores per GPU x 2 GPUs
 #SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
-#SBATCH --time=18:30:00                 # quick 1-repeat smoke test below; raise to ~4h for the full 30-repeat run
+#SBATCH --time=18:30:00                 # see the sizing note in the parameter block below —
+                                        # C&W runtime is linear in CW_MAX_ITER x N_REPEATS, and
+                                        # several iter200 cells need REPEAT_OFFSET sharding to fit
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 #SBATCH --mail-type=BEGIN,END,FAIL
@@ -52,10 +54,17 @@ GPUS_PER_NODE=2
 ATTACKS="cw"
 
 # Overridable per submission without editing this file, as positional args:
-#     sbatch <this script> <MODEL> [VARIANT] [N_REPEATS]
+#     sbatch <this script> <MODEL> [VARIANT] [N_REPEATS] [REPEAT_OFFSET] \
+#                          [CW_MAX_ITER] [SUBSET_SIZE] [RESULTS_DIR]
 #     sbatch <this script> resnet18 at_pgd_eps4        # defended, n=30
 #     sbatch <this script> resnet18 at_pgd_eps4 10     # defended, n=10
 #     sbatch <this script> resnet18 ""          10     # baseline,  n=10
+#     sbatch <this script> resnet18 ""          20 10  # baseline, subsets 10-29
+#     sbatch <this script> resnet18 at_pgd_eps4 10 0 200 1000 results_iter200
+#                                                      # defended @iter200,
+#                                                      # written clear of results/
+#     sbatch <this script> mobilenet_v2 at_fgsm_eps4 2 0 240 200 results_ladder/iter240
+#                                                      # cheap budget probe
 #
 # Args are used because Stanage disables environment propagation to jobs
 # (SBATCH_EXPORT=NONE), so `MODEL=x sbatch ...` and `--export=ALL,MODEL=x`
@@ -91,10 +100,41 @@ VARIANT="${2:-${VARIANT:-}}"
 # bump N_REPEATS=30 and the cw_* values back to the config.yaml defaults
 # (9 / 100) for the real full-protocol run.
 N_REPEATS="${3:-${N_REPEATS:-30}}"
-SUBSET_SIZE=1000
-BATCH_SIZE=128
-CW_MAX_ITER=60
-CW_BINARY_SEARCH_STEPS=9
+
+# Positional 4 and 5 shard a cell that would otherwise blow the wall clock, and
+# select the C&W optimisation budget. Both default to the previous hardcoded
+# behaviour, so existing submissions are unaffected.
+#
+#   REPEAT_OFFSET  subsets [OFFSET, OFFSET+N_REPEATS) of the canonical
+#                  sequence. Seeds are prefix-stable, so offset 0/10/20 with
+#                  N_REPEATS=10 reproduce a single 30-repeat run exactly.
+#                  Non-zero offsets write raw_repeatsNN-MM.csv, not raw.csv.
+#   CW_MAX_ITER    C&W steps per binary-search step. Runtime is linear in it:
+#                  iter200 costs 3.33x iter60. Measured per-subset seconds at
+#                  iter60 (1000 images): resnet ~1.3k, mobilenet ~2.0k,
+#                  vgg ~3.6k — multiply by CW_MAX_ITER/60 and by N_REPEATS to
+#                  size a job against the --time above.
+REPEAT_OFFSET="${4:-${REPEAT_OFFSET:-0}}"
+CW_MAX_ITER="${5:-${CW_MAX_ITER:-60}}"
+
+# Positional 6 and 7, NOT environment variables. Stanage defaults to
+# SBATCH_EXPORT=NONE, so `RESULTS_DIR=x sbatch ...` silently does nothing —
+# the job would run at full subset size and overwrite results/. Do not "fix"
+# that with --export=ALL: that propagates the login shell's activated conda
+# env, `source activate` below then resolves against base Anaconda, and the
+# job dies on `import torch`.
+#
+#   SUBSET_SIZE  images per subset. Drop it for a cheap diagnostic probe;
+#                leave at 1000 for anything reported.
+#   RESULTS_DIR  output tree for THIS run. Set it whenever the run varies a
+#                knob you intend to compare against the existing tables —
+#                without it the run overwrites results/<cell>/cw/tables/raw.csv
+#                and the comparison baseline is gone.
+SUBSET_SIZE="${6:-${SUBSET_SIZE:-1000}}"
+RESULTS_DIR="${7:-${RESULTS_DIR:-}}"
+
+BATCH_SIZE="${BATCH_SIZE:-128}"
+CW_BINARY_SEARCH_STEPS="${CW_BINARY_SEARCH_STEPS:-9}"
 
 # ── Environment ───────────────────────────────────────────────────────────────
 # GPU nodes on Stanage don't have Java/17.0.4 in their module tree (only the
@@ -161,7 +201,9 @@ echo "  model      : ${MODEL}"
 echo "  variant    : ${VARIANT:-<baseline>}"
 echo "  checkpoint : models/checkpoints/${MODEL}${VARIANT:+_$VARIANT}_eurosat.pt"
 echo "  n_repeats  : ${N_REPEATS}   subset_size: ${SUBSET_SIZE}   batch_size: ${BATCH_SIZE}"
-echo "  results    : results/${MODEL}${VARIANT:+_$VARIANT}/${ATTACKS}/"
+echo "  subsets    : ${REPEAT_OFFSET}-$((REPEAT_OFFSET + N_REPEATS - 1)) of the canonical sequence"
+echo "  cw budget  : max_iter=${CW_MAX_ITER}  binary_search_steps=${CW_BINARY_SEARCH_STEPS}"
+echo "  results    : ${RESULTS_DIR:-results}/${MODEL}${VARIANT:+_$VARIANT}/${ATTACKS}/"
 echo "======================================================================"
 
 # ── Submit the driver: one Spark task per (attack, ε, subset) cell, up to
@@ -178,6 +220,8 @@ spark-submit \
     --model "$MODEL" \
     ${VARIANT:+--variant "$VARIANT"} \
     --n_repeats "$N_REPEATS" \
+    --repeat_offset "$REPEAT_OFFSET" \
+    ${RESULTS_DIR:+--results_dir "$RESULTS_DIR"} \
     --subset_size "$SUBSET_SIZE" \
     --batch_size "$BATCH_SIZE" \
     --cw_max_iter "$CW_MAX_ITER" \

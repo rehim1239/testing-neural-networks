@@ -176,6 +176,7 @@ def _claim_gpu(lock_dir: Path, num_gpus: int) -> int:
 
 def _get_worker_state(
     cfg: dict, model_name: str, variant: str | None, seed: int, n_repeats: int, subset_size: int,
+    repeat_offset: int = 0,
 ) -> dict:
     """
     Build (once per executor process) the fine-tuned model, ART classifier,
@@ -223,8 +224,14 @@ def _get_worker_state(
         seed=seed,
     )
     x_pool, y_pool = loader_to_numpy(test_loader)
+    # `offset` slices the canonical sequence rather than restarting it, so a
+    # shard covering subsets 10-29 draws exactly the images a single 30-repeat
+    # run would have drawn for those indices (derive_subset_seeds is
+    # prefix-stable). Without this a shard would silently re-run subsets 0-19
+    # under different labels.
     subsets = make_repeated_subsets(
         x_pool, y_pool, subset_size=subset_size, n_repeats=n_repeats, master_seed=seed,
+        offset=repeat_offset,
     )
 
     model = load_eurosat_model(
@@ -253,7 +260,8 @@ def _get_worker_state(
     assert_clean_accuracy(
         measured=float(np.mean(subsets[0]["y"] == clean_preds_0)),
         expected=ft_record.get("clean_accuracy") if ft_record else None,
-        context=f"{model_name}{f' [{variant}]' if variant else ''} / EuroSAT, worker on {device}, subset 0",
+        context=f"{model_name}{f' [{variant}]' if variant else ''} / EuroSAT, worker on {device}, "
+                f"subset {repeat_offset}",
     )
 
     _WORKER_STATE.update({
@@ -270,6 +278,7 @@ def _get_worker_state(
 def _run_one_cell(
     task: dict, cfg: dict, model_name: str, variant: str | None,
     seed: int, n_repeats: int, subset_size: int,
+    repeat_offset: int = 0, results_dir: str | None = None,
 ) -> dict:
     """
     Run one (attack, ε, subset) cell. Executed on a Spark executor — must be
@@ -287,8 +296,15 @@ def _run_one_cell(
     from utils.metrics import summarise_attack
     from utils.visualization import EUROSAT_CLASSES, plot_adversarial_examples
 
-    state = _get_worker_state(cfg, model_name, variant, seed, n_repeats, subset_size)
+    state = _get_worker_state(
+        cfg, model_name, variant, seed, n_repeats, subset_size, repeat_offset,
+    )
     classifier = state["classifier"]
+    # task["subset_idx"] indexes this shard's slice of `subsets`; `subset_abs`
+    # is its position in the canonical 30-subset sequence. Everything written
+    # to disk uses the absolute index so shards are directly comparable and a
+    # shard's checkpoint files can never collide with another's.
+    subset_abs = repeat_offset + task["subset_idx"]
     subset = state["subsets"][task["subset_idx"]]
     x_sub, y_sub = subset["x"], subset["y"]
 
@@ -342,7 +358,7 @@ def _run_one_cell(
         elapsed_sec=elapsed,
     )
     row["attack"] = task["attack"]
-    row["subset_idx"] = task["subset_idx"]
+    row["subset_idx"] = subset_abs
     row["subset_seed"] = subset["seed"]
     row["executor_device"] = state["device"]
 
@@ -352,7 +368,9 @@ def _run_one_cell(
     # against them can never clobber the baseline tables.
     attack_key = ATTACK_DISPLAY_TO_KEY[task["attack"]]
     results_name = model_name if not variant else f"{model_name}_{variant}"
-    attack_dir = REPO_ROOT / cfg["paths"]["results_dir"] / results_name / attack_key
+    attack_dir = (
+        REPO_ROOT / (results_dir or cfg["paths"]["results_dir"]) / results_name / attack_key
+    )
     tables_dir = attack_dir / "tables"
     figures_dir = attack_dir / "figures"
 
@@ -362,13 +380,21 @@ def _run_one_cell(
     # kill loses 100% of the job's compute, not just the unfinished part.
     # One file per task, not a shared/appended one, so concurrent GPU
     # workers never contend for the same file. If main() completes
-    # normally these are superseded by the real raw.csv it writes; if not,
-    # concat tables_dir/_checkpoints/*.csv to recover whatever finished.
+    # normally these are superseded by the real raw.csv it writes.
+    #
+    # If it does NOT — wall-clock kill, preemption — recover with
+    #     python experiments/phase4_consolidation/recover_checkpoints.py \
+    #         --cell <cell> --attack <attack>
+    # and not a bare concat of *.csv. This directory is never cleared, so it
+    # accumulates files from every run that ever wrote to this cell; a plain
+    # concat happily pools rows from different code versions and different
+    # attack budgets into one table and reports no error. The recovery script
+    # checks schema and configuration agreement first and refuses instead.
     ckpt_dir = tables_dir / "_checkpoints"
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     ckpt_name = (
         f"{task['attack'].replace('&', '').replace('-', '')}"
-        f"_eps{round(task['eps']*255):02d}_subset{task['subset_idx']:02d}.csv"
+        f"_eps{round(task['eps']*255):02d}_subset{subset_abs:02d}.csv"
     )
     pd.DataFrame([row]).to_csv(ckpt_dir / ckpt_name, index=False)
 
@@ -382,7 +408,7 @@ def _run_one_cell(
     # rather than a running "N/M" count.
     log.info(
         f"    [{task['attack']}] eps={round(task['eps']*255)}/255  "
-        f"subset {task['subset_idx']:02d} of {n_repeats} done: "
+        f"subset {subset_abs:02d} ({task['subset_idx'] + 1}/{n_repeats} in this shard) done: "
         f"adv_acc={row['adv_acc']*100:.2f}%  asr={row['asr']*100:.2f}%  "
         f"clean_acc={row['clean_acc']*100:.2f}%  "
         f"({elapsed:.1f}s, {elapsed / max(len(x_sub), 1):.3f}s/img, {state['device']})"
@@ -390,7 +416,7 @@ def _run_one_cell(
 
     # One illustrative example grid per (attack, ε), from subset 0 only —
     # not all n_repeats, to avoid 240 near-duplicate figures.
-    if task["subset_idx"] == 0:
+    if subset_abs == 0:
         figures_dir.mkdir(parents=True, exist_ok=True)
         plot_adversarial_examples(
             x_clean=x_sub,
@@ -477,6 +503,24 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--subset_size", type=int, default=None, help="Override config phase1.subset_size (images per subset)")
     p.add_argument("--batch_size",  type=int, default=None, help="Override config batch_size")
     p.add_argument(
+        "--repeat_offset", type=int, default=0,
+        help="Skip this many subsets from the start of the canonical sequence before drawing "
+             "--n_repeats more (same master seed). Three runs with --n_repeats 10 at "
+             "--repeat_offset 0/10/20 together draw exactly the same 30 subsets one "
+             "--n_repeats 30 run would, split across shorter jobs — use this to keep a cell "
+             "under the wall clock, or to extend an existing n=10 table to n=30 without "
+             "recomputing 0-9. Non-zero offsets write raw_repeatsNN-MM.csv rather than "
+             "raw.csv, so a shard can never overwrite another shard or a full run.",
+    )
+    p.add_argument(
+        "--results_dir", type=str, default=None,
+        help="Override config paths.results_dir for THIS run's output tree (e.g. results_iter200). "
+             "Use it whenever a run varies a knob you want to compare against existing tables — "
+             "without it the new run overwrites results/<cell>/<attack>/tables/raw.csv and the "
+             "comparison baseline is gone. Finetune manifests are still read from the "
+             "configured results_dir, so the clean-accuracy provenance check is unaffected.",
+    )
+    p.add_argument(
         "--cw_max_iter", type=int, default=None,
         help="Override config attacks.cw.max_iter (C&W optimisation steps per binary-search step)",
     )
@@ -538,6 +582,11 @@ def main() -> None:
     log.info(f"  subset_size:   {subset_size}")
     log.info(f"  batch_size:    {p1_cfg['batch_size']}")
     log.info(f"  seed:          {seed}")
+    if args.repeat_offset:
+        log.info(f"  repeat_offset: {args.repeat_offset}  -> subsets "
+                 f"{args.repeat_offset}-{args.repeat_offset + n_repeats - 1} of the canonical sequence")
+    if args.results_dir:
+        log.info(f"  results_dir:   {args.results_dir}  (overrides config paths.results_dir)")
     log.info("=" * 60)
 
     tasks = build_tasks(cfg, n_repeats, attacks_to_run)
@@ -557,7 +606,10 @@ def main() -> None:
         rdd = sc.parallelize(tasks, numSlices=len(tasks))
         t0 = time.perf_counter()
         rows = rdd.map(
-            lambda t: _run_one_cell(t, cfg, model_name, variant, seed, n_repeats, subset_size)
+            lambda t: _run_one_cell(
+                t, cfg, model_name, variant, seed, n_repeats, subset_size,
+                args.repeat_offset, args.results_dir,
+            )
         ).collect()
         wall_elapsed = time.perf_counter() - t0
         log.info(f"All {len(rows)} tasks completed in {wall_elapsed:.1f}s wall-clock")
@@ -577,8 +629,24 @@ def main() -> None:
     matplotlib.use("Agg")
     from utils.visualization import plot_accuracy_vs_eps
 
-    results_root = REPO_ROOT / cfg["paths"]["results_dir"]
+    results_root = REPO_ROOT / (args.results_dir or cfg["paths"]["results_dir"])
     results_name = model_name if not variant else f"{model_name}_{variant}"
+
+    # A non-zero offset means this invocation covers only a slice of the
+    # protocol, so its outputs are tagged with the range they cover and never
+    # land on raw.csv/summary.csv. Merge shards with
+    # experiments/phase4_consolidation/merge_shards.py, which re-derives the
+    # summary over the combined frame — concatenating summary files instead
+    # would average the shard means and give the wrong CI.
+    shard_tag = (
+        f"_repeats{args.repeat_offset:02d}-{args.repeat_offset + n_repeats - 1:02d}"
+        if args.repeat_offset else ""
+    )
+    if shard_tag:
+        log.info(
+            f"PARTIAL SHARD: {n_repeats} repeats at offset {args.repeat_offset} — outputs "
+            f"tagged '{shard_tag}'. Merge every shard before quoting a CI."
+        )
     summary_frames: list[pd.DataFrame] = []
     for attack_display, attack_raw_df in raw_df.groupby("attack", sort=False):
         attack_key = ATTACK_DISPLAY_TO_KEY[attack_display]
@@ -587,7 +655,7 @@ def main() -> None:
         tables_dir.mkdir(parents=True, exist_ok=True)
         figures_dir.mkdir(parents=True, exist_ok=True)
 
-        raw_csv_path = tables_dir / "raw.csv"
+        raw_csv_path = tables_dir / f"raw{shard_tag}.csv"
         attack_raw_df.to_csv(raw_csv_path, index=False)
         log.info(f"Raw per-subset results ({len(attack_raw_df)} rows) saved -> {raw_csv_path}")
 
@@ -599,14 +667,14 @@ def main() -> None:
         attack_summary_df.insert(2, "variant", variant or "baseline")
         attack_summary_df.insert(3, "dataset", "EuroSAT")
 
-        summary_csv_path = tables_dir / "summary.csv"
+        summary_csv_path = tables_dir / f"summary{shard_tag}.csv"
         attack_summary_df.to_csv(summary_csv_path, index=False)
         log.info(f"Aggregated summary (mean ± 95% CI over {n_repeats} repeats) saved -> {summary_csv_path}")
 
         plot_accuracy_vs_eps(
             df=attack_summary_df.sort_values("eps").reset_index(drop=True),
             title=f"Phase 1 — {attack_display}: {results_name} on EuroSAT (mean ± 95% CI, n={n_repeats})",
-            save_path=figures_dir / "accuracy_vs_eps.png",
+            save_path=figures_dir / f"accuracy_vs_eps{shard_tag}.png",
         )
         summary_frames.append(attack_summary_df)
 
