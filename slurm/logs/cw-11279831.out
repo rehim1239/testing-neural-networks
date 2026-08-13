@@ -1,0 +1,33 @@
+=== 11279831  2026-08-13T04:57:11+01:00 ===
+  host       : gpu16.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB;NVIDIA A100-SXM4-80GB
+  attacks    : cw
+  model      : resnet18
+  variant    : at_pgd_eps4
+  checkpoint : models/checkpoints/resnet18_at_pgd_eps4_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/resnet18_at_pgd_eps4/cw/
+======================================================================
+04:57:16  INFO      ============================================================
+04:57:16  INFO      Phase 1 White-box (Spark) — cw × resnet18 [at_pgd_eps4] × EuroSAT
+04:57:16  INFO        eval pool:     full held-out test split
+04:57:16  INFO        n_repeats:     10
+04:57:16  INFO        subset_size:   1000
+04:57:16  INFO        batch_size:    128
+04:57:16  INFO        seed:          42
+04:57:16  INFO      ============================================================
+04:57:16  INFO      Built 10 (attack, ε, subset) tasks
+06:50:08  INFO      All 10 tasks completed in 6770.5s wall-clock
+06:50:09  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/cw/tables/raw.csv
+06:50:09  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/cw/figures/accuracy_vs_eps.png
+06:50:09  INFO      
+============================================================
+06:50:09  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+06:50:09  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.7019   0.3311 0.5285 0.7500
+06:50:09  INFO      ============================================================
+06:50:09  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+06:50:09  INFO      Closing down clientserver connection
+Archived tables -> results/resnet18_at_pgd_eps4/cw/tables/runs/{raw,summary}_iter60_bss9_rep10_job11279831.csv

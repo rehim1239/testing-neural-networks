@@ -1,0 +1,35 @@
+=== 11279835  2026-08-13T06:44:05+01:00 ===
+  host       : gpu13.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB;NVIDIA A100-SXM4-80GB
+  attacks    : cw
+  model      : vgg16_bn
+  variant    : <baseline>
+  checkpoint : models/checkpoints/vgg16_bn_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/vgg16_bn/cw/
+======================================================================
+06:44:10  INFO      ============================================================
+06:44:10  INFO      Phase 1 White-box (Spark) — cw × vgg16_bn × EuroSAT
+06:44:10  INFO        eval pool:     full held-out test split
+06:44:10  INFO        n_repeats:     10
+06:44:10  INFO        subset_size:   1000
+06:44:10  INFO        batch_size:    128
+06:44:10  INFO        seed:          42
+06:44:10  INFO      ============================================================
+06:44:10  INFO      Built 10 (attack, ε, subset) tasks
+11:57:42  INFO      All 10 tasks completed in 18810.7s wall-clock
+11:57:43  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/cw/tables/raw.csv
+/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/scipy/stats/_axis_nan_policy.py:586: UserWarning: scipy.stats.shapiro: Input data has range zero. The results may not be accurate.
+  res = hypotest_fun_out(*samples, **kwds)
+11:57:43  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/cw/figures/accuracy_vs_eps.png
+11:57:43  INFO      
+============================================================
+11:57:43  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+11:57:43  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.9825   0.0096 0.9902 0.3000
+11:57:43  INFO      ============================================================
+11:57:43  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+11:57:43  INFO      Closing down clientserver connection
+Archived tables -> results/vgg16_bn/cw/tables/runs/{raw,summary}_iter60_bss9_rep10_job11279835.csv

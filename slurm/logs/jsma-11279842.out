@@ -1,0 +1,33 @@
+=== 11279842  2026-08-13T03:00:14+01:00 ===
+  host       : gpu16.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : mobilenet_v2
+  variant    : <baseline>
+  checkpoint : models/checkpoints/mobilenet_v2_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/mobilenet_v2/jsma/
+======================================================================
+03:00:28  INFO      ============================================================
+03:00:28  INFO      Phase 1 White-box (Spark) — jsma × mobilenet_v2 × EuroSAT
+03:00:28  INFO        eval pool:     full held-out test split
+03:00:28  INFO        n_repeats:     10
+03:00:28  INFO        subset_size:   1000
+03:00:28  INFO        batch_size:    128
+03:00:28  INFO        seed:          42
+03:00:28  INFO      ============================================================
+03:00:28  INFO      Built 10 (attack, ε, subset) tasks
+04:09:30  INFO      All 10 tasks completed in 4141.1s wall-clock
+04:09:31  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/jsma/tables/raw.csv
+04:09:31  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/jsma/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/jsma/figures/accuracy_vs_eps.png
+04:09:31  INFO      
+============================================================
+04:09:31  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+04:09:31  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.9689   0.1056 0.8915 2.4900
+04:09:31  INFO      ============================================================
+04:09:31  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+04:09:31  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep10_job11279842.csv

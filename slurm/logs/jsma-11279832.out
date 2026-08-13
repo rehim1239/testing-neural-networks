@@ -1,0 +1,33 @@
+=== 11279832  2026-08-13T00:10:49+01:00 ===
+  host       : gpu02.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : resnet18
+  variant    : at_pgd_eps4
+  checkpoint : models/checkpoints/resnet18_at_pgd_eps4_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/resnet18_at_pgd_eps4/jsma/
+======================================================================
+00:10:54  INFO      ============================================================
+00:10:54  INFO      Phase 1 White-box (Spark) — jsma × resnet18 [at_pgd_eps4] × EuroSAT
+00:10:54  INFO        eval pool:     full held-out test split
+00:10:54  INFO        n_repeats:     10
+00:10:54  INFO        subset_size:   1000
+00:10:54  INFO        batch_size:    128
+00:10:54  INFO        seed:          42
+00:10:54  INFO      ============================================================
+00:10:54  INFO      Built 10 (attack, ε, subset) tasks
+02:44:13  INFO      All 10 tasks completed in 9197.3s wall-clock
+02:44:14  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/jsma/tables/raw.csv
+02:44:14  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/jsma/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18_at_pgd_eps4/jsma/figures/accuracy_vs_eps.png
+02:44:14  INFO      
+============================================================
+02:44:14  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+02:44:14  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.7019   0.2767 0.6313 1.1100
+02:44:14  INFO      ============================================================
+02:44:14  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+02:44:14  INFO      Closing down clientserver connection
+Archived tables -> results/resnet18_at_pgd_eps4/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep10_job11279832.csv

@@ -1,2 +1,2 @@
-eps,eps_over_255,clean_acc,adv_acc,asr,mean_linf,max_linf,mean_l2,max_l2,n_samples,elapsed_sec,throughput_img_s,attack,subset_idx,subset_seed,executor_device
-0.0,0,0.97,0.063,0.9649484536082474,0.010213516652584076,0.1970045417547226,0.11445684731006622,1.0068565607070923,1000,1811.85,0.6,C&W,4,929893137,cuda:0
+eps,eps_over_255,clean_acc,adv_acc,asr,mean_linf,max_linf,mean_l2,max_l2,mean_linf_success,max_linf_success,mean_l2_success,max_l2_success,n_success,n_samples,elapsed_sec,throughput_img_s,attack,subset_idx,subset_seed,executor_device
+0.0,0,0.97,0.035,0.9639175257731959,0.010141798295080662,0.1970045417547226,0.1137290969491005,1.0068565607070923,0.010795964859426022,0.1970045417547226,0.12098786979913712,1.0068565607070923,935,1000,1808.74,0.6,C&W,4,929893137,cuda:0

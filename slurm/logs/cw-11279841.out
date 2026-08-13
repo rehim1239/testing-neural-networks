@@ -1,0 +1,33 @@
+=== 11279841  2026-08-13T07:33:00+01:00 ===
+  host       : gpu08.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB;NVIDIA A100-SXM4-80GB
+  attacks    : cw
+  model      : mobilenet_v2
+  variant    : <baseline>
+  checkpoint : models/checkpoints/mobilenet_v2_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/mobilenet_v2/cw/
+======================================================================
+07:33:06  INFO      ============================================================
+07:33:06  INFO      Phase 1 White-box (Spark) — cw × mobilenet_v2 × EuroSAT
+07:33:06  INFO        eval pool:     full held-out test split
+07:33:06  INFO        n_repeats:     10
+07:33:06  INFO        subset_size:   1000
+07:33:06  INFO        batch_size:    128
+07:33:06  INFO        seed:          42
+07:33:06  INFO      ============================================================
+07:33:06  INFO      Built 10 (attack, ε, subset) tasks
+10:25:01  INFO      All 10 tasks completed in 10314.0s wall-clock
+10:25:02  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/cw/tables/raw.csv
+10:25:02  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2/cw/figures/accuracy_vs_eps.png
+10:25:02  INFO      
+============================================================
+10:25:02  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+10:25:02  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.9689   0.0438 0.9548 0.5100
+10:25:02  INFO      ============================================================
+10:25:02  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+10:25:02  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2/cw/tables/runs/{raw,summary}_iter60_bss9_rep10_job11279841.csv

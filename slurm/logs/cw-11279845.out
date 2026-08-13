@@ -1,0 +1,33 @@
+=== 11279845  2026-08-13T10:56:18+01:00 ===
+  host       : gpu08.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB;NVIDIA A100-SXM4-80GB
+  attacks    : cw
+  model      : mobilenet_v2
+  variant    : at_fgsm_eps4
+  checkpoint : models/checkpoints/mobilenet_v2_at_fgsm_eps4_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/mobilenet_v2_at_fgsm_eps4/cw/
+======================================================================
+10:56:24  INFO      ============================================================
+10:56:24  INFO      Phase 1 White-box (Spark) — cw × mobilenet_v2 [at_fgsm_eps4] × EuroSAT
+10:56:24  INFO        eval pool:     full held-out test split
+10:56:24  INFO        n_repeats:     10
+10:56:24  INFO        subset_size:   1000
+10:56:24  INFO        batch_size:    128
+10:56:24  INFO        seed:          42
+10:56:24  INFO      ============================================================
+10:56:24  INFO      Built 10 (attack, ε, subset) tasks
+13:49:51  INFO      All 10 tasks completed in 10406.0s wall-clock
+13:49:52  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/cw/tables/raw.csv
+13:49:52  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/cw/figures/accuracy_vs_eps.png
+13:49:52  INFO      
+============================================================
+13:49:52  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+13:49:52  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.7557   0.4378 0.4207 0.4900
+13:49:52  INFO      ============================================================
+13:49:52  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+13:49:52  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2_at_fgsm_eps4/cw/tables/runs/{raw,summary}_iter60_bss9_rep10_job11279845.csv

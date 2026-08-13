@@ -1,0 +1,33 @@
+=== 11279830  2026-08-13T00:09:16+01:00 ===
+  host       : gpu14.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : resnet18
+  variant    : <baseline>
+  checkpoint : models/checkpoints/resnet18_eurosat.pt
+  n_repeats  : 10   subset_size: 1000   batch_size: 128
+  results    : results/resnet18/jsma/
+======================================================================
+00:09:22  INFO      ============================================================
+00:09:22  INFO      Phase 1 White-box (Spark) — jsma × resnet18 × EuroSAT
+00:09:22  INFO        eval pool:     full held-out test split
+00:09:22  INFO        n_repeats:     10
+00:09:22  INFO        subset_size:   1000
+00:09:22  INFO        batch_size:    128
+00:09:22  INFO        seed:          42
+00:09:22  INFO      ============================================================
+00:09:22  INFO      Built 10 (attack, ε, subset) tasks
+00:49:15  INFO      All 10 tasks completed in 2391.7s wall-clock
+00:49:15  INFO      Raw per-subset results (10 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/jsma/tables/raw.csv
+00:49:16  INFO      Aggregated summary (mean ± 95% CI over 10 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/jsma/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/jsma/figures/accuracy_vs_eps.png
+00:49:16  INFO      
+============================================================
+00:49:16  INFO      SUMMARY (mean ± 95% CI over 10 repeats)
+00:49:16  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.9528   0.0192 0.9801 4.4500
+00:49:16  INFO      ============================================================
+00:49:16  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+00:49:16  INFO      Closing down clientserver connection
+Archived tables -> results/resnet18/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep10_job11279830.csv
