@@ -1,0 +1,36 @@
+=== 11293181  2026-08-14T00:07:19+01:00 ===
+  host       : gpu15.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB;NVIDIA A100-SXM4-80GB
+  attacks    : cw
+  model      : mobilenet_v2
+  variant    : at_fgsm_eps4
+  checkpoint : models/checkpoints/mobilenet_v2_at_fgsm_eps4_eurosat.pt
+  n_repeats  : 3   subset_size: 1000   batch_size: 128
+  subsets    : 0-2 of the canonical sequence
+  cw budget  : max_iter=200  binary_search_steps=9
+  results    : results_conv/iter200/mobilenet_v2_at_fgsm_eps4/cw/
+======================================================================
+00:07:25  INFO      ============================================================
+00:07:25  INFO      Phase 1 White-box (Spark) — cw × mobilenet_v2 [at_fgsm_eps4] × EuroSAT
+00:07:25  INFO        eval pool:     full held-out test split
+00:07:25  INFO        n_repeats:     3
+00:07:25  INFO        subset_size:   1000
+00:07:25  INFO        batch_size:    128
+00:07:25  INFO        seed:          42
+00:07:25  INFO        results_dir:   results_conv/iter200  (overrides config paths.results_dir)
+00:07:25  INFO      ============================================================
+00:07:25  INFO      Built 3 (attack, ε, subset) tasks
+03:40:01  INFO      All 3 tasks completed in 12754.5s wall-clock
+03:40:02  INFO      Raw per-subset results (3 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results_conv/iter200/mobilenet_v2_at_fgsm_eps4/cw/tables/raw.csv
+03:40:02  INFO      Aggregated summary (mean ± 95% CI over 3 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results_conv/iter200/mobilenet_v2_at_fgsm_eps4/cw/tables/summary.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results_conv/iter200/mobilenet_v2_at_fgsm_eps4/cw/figures/accuracy_vs_eps.png
+03:40:02  INFO      
+============================================================
+03:40:02  INFO      SUMMARY (mean ± 95% CI over 3 repeats)
+03:40:02  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.7593   0.4320 0.4311 0.1667
+03:40:02  INFO      ============================================================
+03:40:02  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+03:40:02  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2_at_fgsm_eps4/cw/tables/runs/{raw,summary}_iter200_bss9_rep3_job11293181.csv
