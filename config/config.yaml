@@ -60,7 +60,14 @@ attacks:
 
   cw:
     confidence:  0.0
-    max_iter:    100
+    # 60, not the C&W paper's 1000 or ART's 10. Verified converged on this
+    # dataset: re-running three cells at max_iter=200 (3.33x the budget, 3.1-3.4x
+    # the wall-clock) moved ASR by at most +0.30 pp and mean_l2_success by at
+    # most +0.40%; on mobilenet_v2_at_fgsm_eps4 every metric agreed to 1.6e-06,
+    # i.e. float32 epsilon. Evidence retained under results_conv/iter200/.
+    # Any C&W shortfall against PGD in these results is therefore NOT a budget
+    # artefact — see the convergence check before attributing it to one.
+    max_iter:    60
     learning_rate: 0.01
     batch_size:  32
     # Total optimisation steps per batch = binary_search_steps * max_iter,
@@ -126,10 +133,10 @@ defences:
     robust_val_fraction: 0.1
     # Training budget: 4/255, not the CIFAR-10-standard 8/255. Calibrated to
     # this dataset — C&W's mean L-inf on the baseline checkpoints puts EuroSAT's
-    # decision margin at ~2.5/255 (resnet18 0.0097, vgg16_bn 0.0132,
-    # mobilenet_v2 0.0103), so 8/255 is ~3x the natural margin. Training there
-    # collapsed clean accuracy to 52.6% (at_fgsm) / 55.9% (at_pgd) against a
-    # 95.8% baseline, which also halves the ASR denominator and makes
+    # decision margin at 2.5-3.4/255 (resnet18 0.0097, mobilenet_v2 0.0103,
+    # vgg16_bn 0.0133), so 8/255 is 2.4-3.2x the natural margin. Training there
+    # collapsed clean accuracy — on resnet18, to 52.6% (at_fgsm) / 55.9%
+    # (at_pgd) against a 95.8% baseline — which also halves the ASR denominator and makes
     # baseline-vs-defended ASR a comparison between different subpopulations.
     # The 8/255 checkpoints are retained as *_eps8_* for that calibration
     # argument. Evaluation still sweeps 2-16/255, so robustness is reported

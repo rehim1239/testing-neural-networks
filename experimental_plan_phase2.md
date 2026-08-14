@@ -179,9 +179,22 @@ result.
 
 | Variant | Inner attack | Cost vs standard | Why it is in the study |
 |---|---|---|---|
-| **AT-PGD** | PGD-7, ε = 8/255, step 2/255, random start | ~8× | The matched defence (Madry et al. 2018). The main RQ4 result. |
-| **AT-FGSM** | FGSM, ε = 8/255 | ~2× | **The diagnostic.** Expected to catastrophically overfit: high measured robustness under FGSM, near-total collapse under PGD/C&W. Direct evidence that a weak test certifies a model a strong test rejects. |
+| **AT-PGD** | PGD-7, ε = 4/255, step 1/255, random start | ~8× | The matched defence (Madry et al. 2018). The main RQ4 result. |
+| **AT-FGSM** | FGSM, ε = 4/255 | ~2× | **The diagnostic.** Expected to catastrophically overfit: high measured robustness under FGSM, near-total collapse under PGD/C&W. Direct evidence that a weak test certifies a model a strong test rejects. |
 | *(baseline)* | none | 1× | Already have it — the standard fine-tuned checkpoints. |
+
+**Training budget recalibrated 8/255 → 4/255.** This table originally specified the
+CIFAR-10-standard 8/255. C&W's mean L∞ on the baseline checkpoints puts EuroSAT's decision
+margin at 2.5–3.4/255 (resnet18 0.0097, mobilenet_v2 0.0103, vgg16_bn 0.0133), so 8/255 is
+2.4–3.2× the natural margin. Training there collapsed clean accuracy — on resnet18, to 52.6%
+(AT-FGSM) and 55.9% (AT-PGD) against a 95.8% baseline; vgg16_bn AT-FGSM fell furthest, to
+43.8%. That also halves the ASR denominator, making baseline-vs-defended ASR a comparison
+between different subpopulations. At 4/255 the same checkpoints retain 70.5–84.1% clean
+accuracy. The 8/255 checkpoints are kept as `*_eps8_*` for this calibration argument.
+
+Note that the **evaluation** grid is unchanged at ε ∈ {2, 4, 8, 16}/255 with 8/255 as the
+reference point, so robustness is reported both inside and outside the training budget — the
+two uses of "8/255" in this document are different quantities.
 
 Train all three architectures × two defended variants = **6 defended checkpoints**, plus 3
 baselines you already hold. At ~8× and ~2× of a 1.3–3.8 min fine-tune, that is well under

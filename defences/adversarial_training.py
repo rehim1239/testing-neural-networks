@@ -15,11 +15,18 @@ augmentation — design §3.1), with two declared deviations:
 
 Two variants (config `defences.adversarial_training.variants`):
 
-  * at_pgd  — PGD-7, ε=8/255, step 2/255, random start (Madry et al. 2018).
+  * at_pgd  — PGD-7, ε=4/255, step 1/255, random start (Madry et al. 2018).
               The matched defence and the main RQ4 result.
-  * at_fgsm — single-step FGSM at ε=8/255. The diagnostic: expected to
+  * at_fgsm — single-step FGSM at ε=4/255. The diagnostic: expected to
               catastrophically overfit (high measured robustness under FGSM,
               collapse under PGD/C&W).
+
+The training budget is 4/255, not the CIFAR-10-standard 8/255 — recalibrated to
+this dataset's ~2.5/255 decision margin; see the justification comment on
+`defences.adversarial_training` in config.yaml. The 8/255 checkpoints are kept
+as `*_eps8_*` for that argument. The *evaluation* grid is separate and still
+spans ε ∈ {2, 4, 8, 16}/255, so robustness is reported both inside and outside
+the training budget.
 
 The inner attack perturbs in the same [0,1] pixel space the evaluation
 attacks use: normalisation lives inside `NormalizedModel`, mirroring the ART
