@@ -20,7 +20,13 @@
 #SBATCH --gres=gpu:a100:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
-#SBATCH --time=10:00:00                 # Colab took ~5.2h for the full 30 repeats; padded for Stanage-speed uncertainty
+#SBATCH --time=24:00:00                 # was 10h, sized on baseline models. JSMA iterates until success rather
+                                        # than for a fixed count, so it costs far more against a hardened model:
+                                        # measured per-subset, baseline vgg16_bn runs 324-910s but
+                                        # vgg16_bn_at_fgsm_eps4 runs 2680-3688s, up to 8x slower. A 20-repeat
+                                        # shard of the worst defended cell needs ~20.5h on one GPU. C&W does not
+                                        # have this problem (fixed iteration count), which is why cw_run.slurm
+                                        # still sizes defended cells like baselines.
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 #SBATCH --mail-type=BEGIN,END,FAIL
