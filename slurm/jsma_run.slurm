@@ -182,10 +182,19 @@ spark-submit \
 #
 # `set -euo pipefail` plus spark-submit above means this is only reached when
 # the run actually succeeded, so a failed job never archives a stale table.
+#
+# A non-zero REPEAT_OFFSET writes raw_repeatsNN-MM.csv and leaves raw.csv
+# untouched, so archiving raw.csv unconditionally would file the *previous*
+# run's numbers under this job's tag. Mirror the driver's shard naming
+# (run_eurosat_fgsm_spark.py, `_repeats{offset:02d}-{last:02d}`) instead.
 TABLES_DIR="results/${MODEL}${VARIANT:+_$VARIANT}/${ATTACKS}/tables"
 ARCHIVE_DIR="${TABLES_DIR}/runs"
 mkdir -p "$ARCHIVE_DIR"
 TAG="theta${JSMA_THETA}_gamma${JSMA_GAMMA}_rep${N_REPEATS}_job${SLURM_JOB_ID}"
-cp "${TABLES_DIR}/raw.csv"     "${ARCHIVE_DIR}/raw_${TAG}.csv"
-cp "${TABLES_DIR}/summary.csv" "${ARCHIVE_DIR}/summary_${TAG}.csv"
+SHARD=""
+if [[ "$REPEAT_OFFSET" -ne 0 ]]; then
+    SHARD=$(printf '_repeats%02d-%02d' "$REPEAT_OFFSET" "$((REPEAT_OFFSET + N_REPEATS - 1))")
+fi
+cp "${TABLES_DIR}/raw${SHARD}.csv"     "${ARCHIVE_DIR}/raw_${TAG}.csv"
+cp "${TABLES_DIR}/summary${SHARD}.csv" "${ARCHIVE_DIR}/summary_${TAG}.csv"
 echo "Archived tables -> ${ARCHIVE_DIR}/{raw,summary}_${TAG}.csv"

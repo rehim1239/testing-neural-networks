@@ -59,9 +59,9 @@ Usage
     python experiments/phase1_whitebox/analyse_significance.py --model resnet18 \
         --variants at_pgd,at_fgsm
 
-Writes results/tables/phase1_significance_effectsizes[_omnibus].csv, suffixed
-with the model name for anything other than the default resnet18, and with
-"_defence" when --variants is given.
+Writes results/tables/phase1_significance_effectsizes[_omnibus]_<model>[_defence]_<metric>.csv.
+Model and metric are always in the name — no run relies on the reader knowing
+what the defaults are — and "_defence" is added when --variants is given.
 """
 
 from __future__ import annotations
@@ -423,15 +423,17 @@ def main() -> None:
 
     pairwise, omnibus = build_comparisons(configs, args.metric)
 
-    # Only the default configuration keeps the bare filename, so re-running for
-    # another model, metric, or variant set can never silently overwrite the
-    # headline tables.
-    parts = [args.model] if args.model != "resnet18" else []
+    # Model and metric are always named. Letting the defaults (resnet18,
+    # adv_acc) fall through to a bare filename produced a tree where
+    # `..._defence.csv` and `..._vgg16_bn_defence.csv` were the same analysis on
+    # different backbones, and the resnet18 files were the only ones you had to
+    # know a default to read. Every run now writes
+    # `..._<model>[_defence]_<metric>.csv`.
+    parts = [args.model]
     if variants:
         parts.append("defence")
-    if args.metric != "adv_acc":
-        parts.append(args.metric)
-    suffix = ("_" + "_".join(parts)) if parts else ""
+    parts.append(args.metric)
+    suffix = "_" + "_".join(parts)
 
     pairwise_path = out_dir / f"phase1_significance_effectsizes{suffix}.csv"
     omnibus_path = out_dir / f"phase1_significance_effectsizes_omnibus{suffix}.csv"

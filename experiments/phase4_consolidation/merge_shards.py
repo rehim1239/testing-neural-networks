@@ -83,7 +83,10 @@ def merge_cell(tables_dir: Path, write: bool) -> dict | None:
         frames.append(pd.read_csv(s))
         sources.append(s.name)
 
-    cell = f"{tables_dir.parts[-4]}/{tables_dir.parts[-3]}"
+    # <cell>/<attack>, e.g. "mobilenet_v2/cw" — the last two parts before
+    # "tables", not the results-dir name, which would collapse cw and jsma
+    # into two identical-looking rows.
+    cell = f"{tables_dir.parts[-3]}/{tables_dir.parts[-2]}"
 
     # Schema divergence means the shards came from different code versions —
     # merging would leave NaN columns that summarise silently skips.
