@@ -1,0 +1,35 @@
+=== 11301465  2026-08-14T21:35:20+01:00 ===
+  host       : gpu10.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : resnet18
+  variant    : <baseline>
+  checkpoint : models/checkpoints/resnet18_eurosat.pt
+  n_repeats  : 20   subset_size: 1000   batch_size: 128
+  results    : results/resnet18/jsma/
+======================================================================
+21:35:26  INFO      ============================================================
+21:35:26  INFO      Phase 1 White-box (Spark) — jsma × resnet18 × EuroSAT
+21:35:26  INFO        eval pool:     full held-out test split
+21:35:26  INFO        n_repeats:     20
+21:35:26  INFO        subset_size:   1000
+21:35:26  INFO        batch_size:    128
+21:35:26  INFO        seed:          42
+21:35:26  INFO        repeat_offset: 10  -> subsets 10-29 of the canonical sequence
+21:35:26  INFO      ============================================================
+21:35:26  INFO      Built 20 (attack, ε, subset) tasks
+22:42:56  INFO      All 20 tasks completed in 4049.2s wall-clock
+22:42:57  INFO      PARTIAL SHARD: 20 repeats at offset 10 — outputs tagged '_repeats10-29'. Merge every shard before quoting a CI.
+22:42:57  INFO      Raw per-subset results (20 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/jsma/tables/raw_repeats10-29.csv
+22:42:57  INFO      Aggregated summary (mean ± 95% CI over 20 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/jsma/tables/summary_repeats10-29.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/resnet18/jsma/figures/accuracy_vs_eps_repeats10-29.png
+22:42:58  INFO      
+============================================================
+22:42:58  INFO      SUMMARY (mean ± 95% CI over 20 repeats)
+22:42:58  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.9543   0.0294 0.9694 5.1100
+22:42:58  INFO      ============================================================
+22:42:58  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+22:42:58  INFO      Closing down clientserver connection
+Archived tables -> results/resnet18/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep20_job11301465.csv

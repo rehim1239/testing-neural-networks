@@ -1,0 +1,35 @@
+=== 11301466  2026-08-14T21:40:43+01:00 ===
+  host       : gpu13.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : vgg16_bn
+  variant    : <baseline>
+  checkpoint : models/checkpoints/vgg16_bn_eurosat.pt
+  n_repeats  : 20   subset_size: 1000   batch_size: 128
+  results    : results/vgg16_bn/jsma/
+======================================================================
+21:40:49  INFO      ============================================================
+21:40:49  INFO      Phase 1 White-box (Spark) — jsma × vgg16_bn × EuroSAT
+21:40:49  INFO        eval pool:     full held-out test split
+21:40:49  INFO        n_repeats:     20
+21:40:49  INFO        subset_size:   1000
+21:40:49  INFO        batch_size:    128
+21:40:49  INFO        seed:          42
+21:40:49  INFO        repeat_offset: 10  -> subsets 10-29 of the canonical sequence
+21:40:49  INFO      ============================================================
+21:40:49  INFO      Built 20 (attack, ε, subset) tasks
+01:20:38  INFO      All 20 tasks completed in 13187.9s wall-clock
+01:20:39  INFO      PARTIAL SHARD: 20 repeats at offset 10 — outputs tagged '_repeats10-29'. Merge every shard before quoting a CI.
+01:20:39  INFO      Raw per-subset results (20 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/jsma/tables/raw_repeats10-29.csv
+01:20:39  INFO      Aggregated summary (mean ± 95% CI over 20 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/jsma/tables/summary_repeats10-29.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn/jsma/figures/accuracy_vs_eps_repeats10-29.png
+01:20:40  INFO      
+============================================================
+01:20:40  INFO      SUMMARY (mean ± 95% CI over 20 repeats)
+01:20:40  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.9826   0.0377 0.9616 1.6250
+01:20:40  INFO      ============================================================
+01:20:40  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+01:20:40  INFO      Closing down clientserver connection
+Archived tables -> results/vgg16_bn/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep20_job11301466.csv
