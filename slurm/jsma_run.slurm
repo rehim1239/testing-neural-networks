@@ -20,7 +20,7 @@
 #SBATCH --gres=gpu:a100:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
-#SBATCH --time=10:00:00                 # Colab took ~5.2h for the full 30 repeats; padded for Stanage-speed uncertainty
+#SBATCH --time=18:00:00                 # Colab took ~5.2h for the full 30 repeats; padded for Stanage-speed uncertainty
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 #SBATCH --mail-type=BEGIN,END,FAIL

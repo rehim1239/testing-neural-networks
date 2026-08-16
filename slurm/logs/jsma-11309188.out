@@ -1,0 +1,35 @@
+=== 11309188  2026-08-15T19:46:10+01:00 ===
+  host       : gpu16.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : mobilenet_v2
+  variant    : at_fgsm_eps4
+  checkpoint : models/checkpoints/mobilenet_v2_at_fgsm_eps4_eurosat.pt
+  n_repeats  : 20   subset_size: 1000   batch_size: 128
+  results    : results/mobilenet_v2_at_fgsm_eps4/jsma/
+======================================================================
+19:46:17  INFO      ============================================================
+19:46:17  INFO      Phase 1 White-box (Spark) — jsma × mobilenet_v2 [at_fgsm_eps4] × EuroSAT
+19:46:17  INFO        eval pool:     full held-out test split
+19:46:17  INFO        n_repeats:     20
+19:46:17  INFO        subset_size:   1000
+19:46:17  INFO        batch_size:    128
+19:46:17  INFO        seed:          42
+19:46:17  INFO        repeat_offset: 10  -> subsets 10-29 of the canonical sequence
+19:46:17  INFO      ============================================================
+19:46:17  INFO      Built 20 (attack, ε, subset) tasks
+02:33:44  INFO      All 20 tasks completed in 24445.7s wall-clock
+02:33:45  INFO      PARTIAL SHARD: 20 repeats at offset 10 — outputs tagged '_repeats10-29'. Merge every shard before quoting a CI.
+02:33:45  INFO      Raw per-subset results (20 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/jsma/tables/raw_repeats10-29.csv
+02:33:45  INFO      Aggregated summary (mean ± 95% CI over 20 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/jsma/tables/summary_repeats10-29.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/mobilenet_v2_at_fgsm_eps4/jsma/figures/accuracy_vs_eps_repeats10-29.png
+02:33:45  INFO      
+============================================================
+02:33:45  INFO      SUMMARY (mean ± 95% CI over 20 repeats)
+02:33:45  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.7621   0.2614 0.6742 0.8300
+02:33:45  INFO      ============================================================
+02:33:45  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+02:33:45  INFO      Closing down clientserver connection
+Archived tables -> results/mobilenet_v2_at_fgsm_eps4/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep20_job11309188.csv
