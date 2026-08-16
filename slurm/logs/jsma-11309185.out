@@ -1,0 +1,35 @@
+=== 11309185  2026-08-15T19:05:58+01:00 ===
+  host       : gpu16.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB
+  attacks    : jsma
+  model      : vgg16_bn
+  variant    : at_pgd_eps4
+  checkpoint : models/checkpoints/vgg16_bn_at_pgd_eps4_eurosat.pt
+  n_repeats  : 20   subset_size: 1000   batch_size: 128
+  results    : results/vgg16_bn_at_pgd_eps4/jsma/
+======================================================================
+19:06:07  INFO      ============================================================
+19:06:07  INFO      Phase 1 White-box (Spark) — jsma × vgg16_bn [at_pgd_eps4] × EuroSAT
+19:06:07  INFO        eval pool:     full held-out test split
+19:06:07  INFO        n_repeats:     20
+19:06:07  INFO        subset_size:   1000
+19:06:07  INFO        batch_size:    128
+19:06:07  INFO        seed:          42
+19:06:07  INFO        repeat_offset: 10  -> subsets 10-29 of the canonical sequence
+19:06:07  INFO      ============================================================
+19:06:07  INFO      Built 20 (attack, ε, subset) tasks
+10:21:16  INFO      All 20 tasks completed in 54908.5s wall-clock
+10:21:17  INFO      PARTIAL SHARD: 20 repeats at offset 10 — outputs tagged '_repeats10-29'. Merge every shard before quoting a CI.
+10:21:17  INFO      Raw per-subset results (20 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_pgd_eps4/jsma/tables/raw_repeats10-29.csv
+10:21:17  INFO      Aggregated summary (mean ± 95% CI over 20 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_pgd_eps4/jsma/tables/summary_repeats10-29.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_pgd_eps4/jsma/figures/accuracy_vs_eps_repeats10-29.png
+10:21:17  INFO      
+============================================================
+10:21:17  INFO      SUMMARY (mean ± 95% CI over 20 repeats)
+10:21:17  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+  JSMA           0     0.8443   0.1589 0.8206 0.3800
+10:21:17  INFO      ============================================================
+10:21:17  INFO      Phase 1 EuroSAT (jsma, Spark) complete.
+10:21:17  INFO      Closing down clientserver connection
+Archived tables -> results/vgg16_bn_at_pgd_eps4/jsma/tables/runs/{raw,summary}_theta0.1_gamma0.1_rep20_job11309185.csv

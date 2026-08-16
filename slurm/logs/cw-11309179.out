@@ -1,0 +1,39 @@
+=== 11309179  2026-08-15T23:40:11+01:00 ===
+  host       : gpu02.stanage.hpc.shef.ac.uk
+  gpu        : NVIDIA A100-SXM4-80GB;NVIDIA A100-SXM4-80GB
+  attacks    : cw
+  model      : vgg16_bn
+  variant    : at_fgsm_eps4
+  checkpoint : models/checkpoints/vgg16_bn_at_fgsm_eps4_eurosat.pt
+  n_repeats  : 20   subset_size: 1000   batch_size: 128
+  subsets    : 10-29 of the canonical sequence
+  cw budget  : max_iter=60  binary_search_steps=9
+  results    : results/vgg16_bn_at_fgsm_eps4/cw/
+======================================================================
+23:40:17  INFO      ============================================================
+23:40:17  INFO      Phase 1 White-box (Spark) — cw × vgg16_bn [at_fgsm_eps4] × EuroSAT
+23:40:17  INFO        eval pool:     full held-out test split
+23:40:17  INFO        n_repeats:     20
+23:40:17  INFO        subset_size:   1000
+23:40:17  INFO        batch_size:    128
+23:40:17  INFO        seed:          42
+23:40:17  INFO        repeat_offset: 10  -> subsets 10-29 of the canonical sequence
+23:40:17  INFO      ============================================================
+23:40:17  INFO      Built 20 (attack, ε, subset) tasks
+10:22:43  INFO      All 20 tasks completed in 38545.1s wall-clock
+10:22:44  INFO      PARTIAL SHARD: 20 repeats at offset 10 — outputs tagged '_repeats10-29'. Merge every shard before quoting a CI.
+10:22:44  INFO      Raw per-subset results (20 rows) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/cw/tables/raw_repeats10-29.csv
+/users/acs25ra/.conda/envs/adv-robustness/lib/python3.10/site-packages/scipy/stats/_axis_nan_policy.py:586: UserWarning: scipy.stats.shapiro: Input data has range zero. The results may not be accurate.
+  res = hypotest_fun_out(*samples, **kwds)
+10:22:44  INFO      Aggregated summary (mean ± 95% CI over 20 repeats) saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/cw/tables/summary_repeats10-29.csv
+  [plot] saved -> /users/acs25ra/dissertation/testing-neural-networks/results/vgg16_bn_at_fgsm_eps4/cw/figures/accuracy_vs_eps_repeats10-29.png
+10:22:44  INFO      
+============================================================
+10:22:44  INFO      SUMMARY (mean ± 95% CI over 20 repeats)
+10:22:44  INFO      ============================================================
+attack  eps (/255)  Clean Acc  Adv Acc    ASR  img/s
+   C&W           0     0.8313   0.2170 0.7389 0.3000
+10:22:44  INFO      ============================================================
+10:22:44  INFO      Phase 1 EuroSAT (cw, Spark) complete.
+10:22:44  INFO      Closing down clientserver connection
+Archived tables -> results/vgg16_bn_at_fgsm_eps4/cw/tables/runs/{raw,summary}_iter60_bss9_rep20_job11309179.csv
