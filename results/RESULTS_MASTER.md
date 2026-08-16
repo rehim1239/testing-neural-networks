@@ -23,8 +23,8 @@ Columns are the nine cells: three backbones × {undefended baseline, AT-PGD, AT-
 | PGD 4/255 | 99.99 | 35.11 | 62.27 | 100.00 | 25.40 | 33.96 | 100.00 | 29.73 | 34.82 |
 | PGD 8/255 | 100.00 | 72.00 | 90.64 | 100.00 | 66.19 | 71.34 | 100.00 | 72.70 | 70.67 |
 | PGD 16/255 | 100.00 | 93.85 | 98.03 | 100.00 | 95.22 | 93.79 | 100.00 | 94.56 | 93.25 |
-| **C&W** | 97.99 | 52.85 | 69.64 | 98.98 | 80.52 | 74.61 | 95.67 | 46.91 | 42.07 |
-| **JSMA** | 97.30 | 63.13 | 64.44 | 95.42 | 87.03 | 77.79 | 87.82 | 68.04 | 55.91 |
+| **C&W** | 97.99 | 53.40 | 69.27 | 98.98 | 80.39 | 74.13 | 95.67 | 46.91 | 42.35 |
+| **JSMA** | 97.30 | 61.28 | 62.50 | 95.42 | 83.72 | 78.80 | 87.82 | 68.77 | 63.58 |
 
 *ASR %, higher = attack more effective.*
 
@@ -54,16 +54,16 @@ below is negative, C&W is under-performing an attack it should dominate.
 | Model | Variant | C&W ASR % | PGD 16/255 ASR % | Gap (pp) |
 |---|---|---|---|---|
 | ResNet-18 | Baseline | 97.99 | 100.00 | **-2.01** |
-| ResNet-18 | AT-PGD | 52.85 | 93.85 | **-41.00** |
-| ResNet-18 | AT-FGSM | 69.64 | 98.03 | **-28.39** |
+| ResNet-18 | AT-PGD | 53.40 | 93.85 | **-40.44** |
+| ResNet-18 | AT-FGSM | 69.27 | 98.03 | **-28.76** |
 | VGG-16-BN | Baseline | 98.98 | 100.00 | **-1.02** |
-| VGG-16-BN | AT-PGD | 80.52 | 95.22 | **-14.70** |
-| VGG-16-BN | AT-FGSM | 74.61 | 93.79 | **-19.18** |
+| VGG-16-BN | AT-PGD | 80.39 | 95.22 | **-14.83** |
+| VGG-16-BN | AT-FGSM | 74.13 | 93.79 | **-19.66** |
 | MobileNetV2 | Baseline | 95.67 | 100.00 | **-4.33** |
 | MobileNetV2 | AT-PGD | 46.91 | 94.56 | **-47.66** |
-| MobileNetV2 | AT-FGSM | 42.07 | 93.25 | **-51.17** |
+| MobileNetV2 | AT-FGSM | 42.35 | 93.25 | **-50.90** |
 
-Baselines fall in [-4.33, -1.02] pp; defended cells in [-51.17, -14.70] pp. The two ranges do not overlap.
+Baselines fall in [-4.33, -1.02] pp; defended cells in [-50.90, -14.83] pp. The two ranges do not overlap.
 
 The gap is **not** a C&W budget artefact. Three cells were re-run at `max_iter=200` (3.33× the
 budget, 3.1–3.4× the wall-clock): ASR moved by at most +0.30 pp, and on `mobilenet_v2_at_fgsm_eps4`
@@ -71,10 +71,17 @@ every metric agreed to 1.6e-06 — float32 epsilon. C&W is converged at `max_ite
 
 ## Reading notes
 
-- **Repeats.** n=30 subsets for FGSM / I-FGSM / PGD in every cell, and for C&W / JSMA on the three
-  baselines. C&W and JSMA on the six defended cells are n=10 — declare this asymmetry in the
-  methodology. One contrast is underpowered: MobileNetV2 JSMA AT-FGSM vs AT-PGD (p=0.151, power
-  29%) is inconclusive, not null.
+- **Repeats.** n=30 subsets in every cell and for every attack. The earlier n=10 / n=30
+  asymmetry on C&W and JSMA against the defended checkpoints is gone; no sample-size caveat
+  is needed. One contrast remains inconclusive: MobileNetV2 JSMA AT-FGSM vs AT-PGD is
+  −5.19 pp, 95% CI [−11.12, +0.73], p=0.084, d_z=−0.33 — small and bounded, but the interval
+  still crosses zero. At this effect size n=76 would be needed for 80% power (n=30 gives 41%).
+  Report it as a small difference that could not be resolved, not as no difference.
+- **JSMA variance.** JSMA ASR against hardened checkpoints varies far more between subsets than
+  C&W does — subset-level sd of 6.9–11.4 pp against C&W's 1.2–1.9 pp on the same cells. This is why the
+  defended JSMA confidence intervals are wide even at n=30, and why the n=10 estimates were
+  unstable: `mobilenet_v2_at_fgsm_eps4` moved 55.91 → 63.58 pp when the sample tripled. Quote
+  the interval, not the point estimate, for any defended JSMA number.
 - **Training budget.** AT-PGD is PGD-7 at ε=4/255, step 1/255, random start. AT-FGSM is single-step
   FGSM at ε=4/255. The *evaluation* grid spans 2–16/255, so robustness is reported both inside and
   outside the training budget — the two uses of "4/255" and "8/255" are different quantities.

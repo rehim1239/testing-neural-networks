@@ -61,6 +61,13 @@ from utils.stats import summarise_metrics_by_group  # noqa: E402
 # and which GPU the executor happened to claim.
 RUNTIME_COLS = {"elapsed_sec", "throughput_img_s", "executor_device"}
 
+# Archive copies other scripts leave beside the live tables. They match the
+# shard glob (correct_adv_acc.py writes raw_repeats10-29_uncorrected_labelbug.csv
+# next to raw_repeats10-29.csv) but they are history, not data: pooling one
+# would double-weight its subsets, and on the pre-correction copy it would pool
+# two different definitions of adv_acc.
+ARCHIVE_MARKERS = ("_uncorrected_labelbug", "_premerge")
+
 METRIC_COLS = [
     "clean_acc", "adv_acc", "asr",
     "mean_linf", "max_linf", "mean_l2", "max_l2",
@@ -70,7 +77,8 @@ METRIC_COLS = [
 
 
 def merge_cell(tables_dir: Path, write: bool) -> dict | None:
-    shards = sorted(tables_dir.glob("raw_repeats*.csv"))
+    shards = sorted(p for p in tables_dir.glob("raw_repeats*.csv")
+                    if not any(m in p.stem for m in ARCHIVE_MARKERS))
     if not shards:
         return None
 

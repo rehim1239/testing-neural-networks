@@ -50,9 +50,20 @@ Usage
     python experiments/phase4_consolidation/correct_adv_acc.py            # dry run
     python experiments/phase4_consolidation/correct_adv_acc.py --write
 
+    # unmerged shards, which the default pattern does not see
+    python experiments/phase4_consolidation/correct_adv_acc.py \
+        --pattern 'raw_repeats*.csv' --write
+
 `--write` archives each original beside its replacement as
 `raw_uncorrected_labelbug.csv` / `summary_uncorrected_labelbug.csv` and adds an
 `adv_acc_source` column recording which values were measured and which derived.
+
+Shards have to be corrected *before* merge_shards.py runs, not after. The merge
+refuses to pool tables whose columns disagree, and a corrected raw.csv carries
+`adv_acc_source` while a fresh shard does not — so an uncorrected shard blocks
+its own merge. Correcting first also keeps the pooled summary honest: the merge
+rebuilds it from the combined rows, and rows on two different adv_acc
+definitions would average into a number matching neither.
 """
 
 from __future__ import annotations
@@ -97,20 +108,27 @@ def correct_cell(raw_path: Path, write: bool) -> dict:
     if not write or already_corrected:
         return result
 
+    # A shard is raw_repeats10-29.csv sitting beside summary_repeats10-29.csv;
+    # a merged cell is raw.csv beside summary.csv. Carry whatever suffix the raw
+    # file has across to the summary and to both archive names, so shards pair
+    # with their own summary and do not collide with each other or with the
+    # cell's merged files.
+    suffix = raw_path.stem[len("raw"):]
+
     # Never clobber an existing archive: it is the only copy of the pre-fix data.
-    archive = raw_path.with_name("raw_uncorrected_labelbug.csv")
+    archive = raw_path.with_name(f"raw{suffix}_uncorrected_labelbug.csv")
     if not archive.exists():
         shutil.copy(raw_path, archive)
     raw["adv_acc"] = corrected
     raw["adv_acc_source"] = "derived: clean_acc*(1-asr), true-label correction"
     raw.to_csv(raw_path, index=False)
 
-    # Rebuild summary.csv from the corrected rows, keeping every other column's
+    # Rebuild the summary from the corrected rows, keeping every other column's
     # aggregation exactly as the sweep produced it.
-    summary_path = raw_path.with_name("summary.csv")
+    summary_path = raw_path.with_name(f"summary{suffix}.csv")
     if summary_path.exists():
         summary = pd.read_csv(summary_path)
-        summary_archive = summary_path.with_name("summary_uncorrected_labelbug.csv")
+        summary_archive = summary_path.with_name(f"summary{suffix}_uncorrected_labelbug.csv")
         if not summary_archive.exists():
             shutil.copy(summary_path, summary_archive)
         for idx, row in summary.iterrows():
@@ -130,11 +148,14 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true", help="rewrite raw.csv/summary.csv in place")
     ap.add_argument("--results-dir", default="results")
+    ap.add_argument("--pattern", default="raw.csv",
+                    help="raw-table filename to correct; use 'raw_repeats*.csv' to reach "
+                         "shards that have not been merged into raw.csv yet")
     args = ap.parse_args()
 
-    paths = sorted(Path(p) for p in glob.glob(f"{args.results_dir}/*/*/tables/raw.csv"))
+    paths = sorted(Path(p) for p in glob.glob(f"{args.results_dir}/*/*/tables/{args.pattern}"))
     if not paths:
-        print("no raw.csv found")
+        print(f"no {args.pattern} found under {args.results_dir}")
         return 1
 
     rows = [correct_cell(p, args.write) for p in paths]
