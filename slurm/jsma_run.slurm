@@ -20,13 +20,16 @@
 #SBATCH --gres=gpu:a100:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G                       # EuroSAT + a small ResNet18 don't need much
-#SBATCH --time=24:00:00                 # was 10h, sized on baseline models. JSMA iterates until success rather
+#SBATCH --time=18:00:00                 # was 10h, sized on baseline models. JSMA iterates until success rather
                                         # than for a fixed count, so it costs far more against a hardened model:
-                                        # measured per-subset, baseline vgg16_bn runs 324-910s but
-                                        # vgg16_bn_at_fgsm_eps4 runs 2680-3688s, up to 8x slower. A 20-repeat
-                                        # shard of the worst defended cell needs ~20.5h on one GPU. C&W does not
-                                        # have this problem (fixed iteration count), which is why cw_run.slurm
-                                        # still sizes defended cells like baselines.
+                                        # per 1000-image subset, baseline vgg16_bn averages ~600s but
+                                        # vgg16_bn_at_fgsm_eps4 averages 2847s (sd 487), ~5x slower. A 20-subset
+                                        # shard of that cell is 20 x 2847s = 15.8h expected, 17.0h at +2sd on the
+                                        # sum -- the tightest job this limit has to hold. Size a new cell the same
+                                        # way (20 x mean, not 20 x max: the sum averages the per-subset spread out).
+                                        # C&W does not have this problem -- fixed iteration count, so defended
+                                        # cells cost what baselines cost -- which is why cw_run.slurm still
+                                        # sizes at 18:30 on 2 GPUs.
 #SBATCH --output=slurm/logs/%x-%j.out
 #SBATCH --error=slurm/logs/%x-%j.err
 #SBATCH --mail-type=BEGIN,END,FAIL
