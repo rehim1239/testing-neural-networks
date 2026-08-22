@@ -138,8 +138,53 @@ ones that actually ran (SLURM overrides supersede early config values — see 4.
 - ⚑ **No γ sweep for JSMA was run** — γ = 0.1 is a single validated setting (4.5). Rewrite the
   4.6 bullet accordingly ("a fixed γ, pilot-validated" rather than "a γ sweep").
 - **Subsets: 1,000 images × 30 resamples.** 1,000 is the compute compromise (C&W at
-  0.3–0.75 img/s makes the full 5,400-image partition × repeats unaffordable); 30 gives CLT
-  comfort and CI widths of a fraction of a pp for the stable attacks.
+  0.3–0.75 img/s makes the full 5,400-image partition × repeats unaffordable).
+- **Why 30 repetitions** — three reasons to state:
+  1. **A single measurement per cell confounds the quantity of interest with the sampling
+     noise of whichever subset happened to be used** (`utils/repeated_sampling.py` docstring) —
+     repetition is what separates them and is what "testing more deeply" buys.
+  2. **n = 30 is the conventional smallest n at which the paired t-test on the differences is
+     trustworthy** (t-distribution ≈ normal; the normality assumption is on the 30 paired
+     differences, checked per comparison — see the protocol below), while staying affordable:
+     attack cost scales linearly with repeats, and C&W already costs ~20 min per subset.
+  3. **Empirically it is enough almost everywhere**: CI widths are fractions of a pp for the
+     stable attacks. The one documented exception proves the choice was load-bearing — the
+     MobileNet JSMA AT-FGSM-vs-AT-PGD contrast stays unresolved at n = 30 (p = 0.084, would
+     need n ≈ 76 for 80% power at that effect size), and is reported as unresolved rather
+     than inflated.
+- **Statistical protocol applied to the 30 subsets** (`utils/stats.py`,
+  `experiments/phase1_whitebox/analyse_significance.py`) — the full chain, in order:
+  1. **Per-cell summary**: mean ± SD over the 30 subsets with a 95% CI — **t-interval when a
+     Shapiro–Wilk test does not reject normality of the subset values, percentile bootstrap
+     (10,000 resamples) otherwise**; the method actually used is recorded per column in
+     `summary.csv` (`*_ci_method`), so every quoted interval is traceable.
+  2. **Pairing is verified, not assumed**: the analysis script checks subset seeds match
+     across the cells being compared and *aborts* on mismatch rather than falling back to an
+     unpaired test. Prefix-stable seed derivation means a shorter run pairs exactly with the
+     first k subsets of a longer one.
+  3. **Omnibus before pairwise**: a **Friedman test** (non-parametric repeated-measures ANOVA)
+     across ≥3 configurations on the same subsets; a significant omnibus licenses the pairwise
+     comparisons (`friedman_omnibus`, output in the `..._omnibus_...` CSVs).
+  4. **Pairwise: paired t-test and Wilcoxon signed-rank, both computed and both reported.**
+     The t-test is primary (more power at n = 30); Wilcoxon is the robustness companion for
+     differences that are non-normal. Agreement between them is itself reported.
+  5. **Holm–Bonferroni correction within four pre-declared families** — `budget` (ε vs ε
+     within an attack), `attack` (attack vs attack at fixed ε), `minimal` (C&W vs JSMA, no
+     shared budget), `defence` (baseline vs hardened at fixed attack, ε) — with
+     variant-suffixed families kept separate. Families were declared before analysis; pooling
+     unrelated comparisons into one correction would only cost power.
+  6. **Effect sizes next to every p-value**: Cohen's d_z and Hedges' g_z (small-sample
+     corrected) for the t-test; rank-biserial correlation and probability of superiority for
+     Wilcoxon. Rationale: at n = 30 with tight pairing, p-values saturate — the effect size is
+     what says whether a gap *matters*.
+  7. **Degenerate cells handled by rule, not by accident**: zero-variance paired differences
+     (e.g. ASR pinned at 1.0000 in both cells) get `test_applicable = False` and are reported
+     as "at ceiling, test not applicable".
+  8. **Metric-specific guard**: for bounded attacks, `mean_l2` differences barely vary across
+     subsets (the norm is fixed by ε), so d_z explodes meaninglessly — those rows quote
+     mean_diff + CI instead; the `minimal` family uses `mean_l2_success` (successful,
+     originally-correct images only), because plain mean_l2 is diluted ~2.5× on defended
+     models by images the attack never had to move.
 - **Seed scheme**: subset seeds derived from master seed 42 via a prefix-stable RNG
   (`utils/repeated_sampling.py:derive_subset_seeds`), so a 30-subset run can be sharded into
   offset runs (0/10/20) that reproduce *exactly the same subsets in the same order* — this is
